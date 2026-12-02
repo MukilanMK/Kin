@@ -16,10 +16,15 @@ export const AuthProvider = ({ children }) => {
     setLoading(false);
   }, []);
 
-  const login = async (email, password) => {
-    const response = await api.post('/auth/login', { email, password });
+  const login = async (email, password, preferredCurrency) => {
+    const payload = { email, password };
+    if (preferredCurrency) payload.preferredCurrency = preferredCurrency;
+    const response = await api.post('/auth/login', payload);
     localStorage.setItem('token', response.data.token);
     localStorage.setItem('user', JSON.stringify(response.data.user));
+    if (response.data.user?.preferredCurrency) {
+      localStorage.setItem('kin_currency', response.data.user.preferredCurrency);
+    }
     setUser(response.data.user);
   };
 

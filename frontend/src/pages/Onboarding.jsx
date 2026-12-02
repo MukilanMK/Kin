@@ -2,12 +2,16 @@ import React, { useState, useContext } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../api';
 import { AuthContext } from '../context/AuthContext';
+import { useCurrency } from '../context/CurrencyContext';
+import CurrencySelector from '../components/CurrencySelector';
 import { Button, Input, Card, FormMessage } from '../components/ui/index.js';
 
 const Onboarding = () => {
+  const { currency } = useCurrency();
   const [tab, setTab]           = useState('setup'); // 'setup' | 'join'
   const [houseName, setHouseName] = useState('');
   const [address, setAddress]   = useState('');
+  const [baseCurrency, setBaseCurrency] = useState(currency || 'INR');
   const [houseCode, setHouseCode] = useState('');
   const [error, setError]       = useState('');
   const [msg, setMsg]           = useState('');
@@ -21,7 +25,7 @@ const Onboarding = () => {
     e.preventDefault();
     setError(''); setLoading(true);
     try {
-      const res = await api.post('/house', { houseName, address });
+      const res = await api.post('/house', { houseName, address, baseCurrency });
       const updatedUser = { ...user, houseId: res.data._id, role: 'Admin' };
       localStorage.setItem('user', JSON.stringify(updatedUser));
       setUser(updatedUser);
@@ -81,6 +85,7 @@ const Onboarding = () => {
           <form onSubmit={handleSetup} className="flex flex-col gap-4" noValidate>
             <Input label="Home Name" type="text" placeholder="e.g. The Hive" value={houseName} onChange={(e) => setHouseName(e.target.value)} required />
             <Input label="Address"   type="text" placeholder="123 Main St…"  value={address}   onChange={(e) => setAddress(e.target.value)}   required />
+            <CurrencySelector label="Home base currency" value={baseCurrency} onChange={setBaseCurrency} id="onboarding-currency" />
             <Button type="submit" variant="primary" loading={loading} className="w-full mt-2">
               Create Home
             </Button>

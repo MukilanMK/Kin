@@ -1,23 +1,33 @@
 import React, { useState, useContext } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
+import { useCurrency } from '../context/CurrencyContext';
 import { Button, Input, Card, FormMessage } from '../components/ui/index.js';
+import CurrencySelector from '../components/CurrencySelector';
 
 const Login = () => {
   const [email, setEmail]       = useState('');
   const [password, setPassword] = useState('');
+  const { currency, changeCurrency } = useCurrency();
+  const [selectedCurrency, setSelectedCurrency] = useState(
+    () => localStorage.getItem('kin_currency') || currency || 'INR'
+  );
   const [error, setError]       = useState('');
   const [loading, setLoading]   = useState(false);
   const { login } = useContext(AuthContext);
   const navigate  = useNavigate();
+  const [searchParams] = useSearchParams();
+  const rawRedirect = searchParams.get('redirect') || '';
+  const safeRedirect = rawRedirect.startsWith('/join/') ? rawRedirect : '/';
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setLoading(true);
     try {
-      await login(email, password);
-      navigate('/');
+      await changeCurrency(selectedCurrency);
+      await login(email, password, selectedCurrency);
+      navigate(safeRedirect);
     } catch (err) {
       setError(err.response?.data?.message || 'Login failed. Check your credentials.');
     } finally {
@@ -58,6 +68,11 @@ const Login = () => {
               onChange={(e) => setPassword(e.target.value)}
               required
             />
+            <CurrencySelector
+              label="Display currency"
+              value={selectedCurrency}
+              onChange={setSelectedCurrency}
+            />
             <Button type="submit" variant="primary" size="md" loading={loading} className="mt-2 w-full">
               Log in
             </Button>
@@ -65,7 +80,10 @@ const Login = () => {
 
           <p className="text-center mt-5 text-sm text-[var(--text-muted)] font-inter">
             No account?{' '}
-            <Link to="/register" className="text-[var(--accent)] font-semibold hover:text-[var(--accent-hover)]">
+            <Link
+              to={safeRedirect !== '/' ? `/register?redirect=${encodeURIComponent(safeRedirect)}` : '/register'}
+              className="text-[var(--accent)] font-semibold hover:text-[var(--accent-hover)]"
+            >
               Register
             </Link>
           </p>

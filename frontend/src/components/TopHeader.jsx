@@ -3,6 +3,7 @@ import { NavLink } from 'react-router-dom';
 import { Sun, Moon } from 'lucide-react';
 import { AuthContext } from '../context/AuthContext';
 import { Avatar, IconButton } from './ui/index.js';
+import NotificationBell from './NotificationBell';
 
 /**
  * TopHeader — visible on mobile only (md+ uses sidebar).
@@ -29,6 +30,9 @@ const TopHeader = () => {
       </NavLink>
 
       <div className="flex items-center gap-1">
+        {/* Notifications */}
+        {user && <NotificationBell placement="header" />}
+
         {/* Theme toggle */}
         <IconButton
           label={dark ? 'Switch to light mode' : 'Switch to dark mode'}

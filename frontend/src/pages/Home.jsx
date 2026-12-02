@@ -1,144 +1,90 @@
-import React, { useState, useEffect, useContext } from 'react';
-import { Trash2, Edit2, ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
+import React, { useState, useEffect, useContext, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  CheckSquare, IndianRupee, Receipt, Calendar,
+  AlertTriangle, Activity as ActivityIcon, CalendarOff,
+} from 'lucide-react';
 import { AuthContext } from '../context/AuthContext';
+import { useCurrency } from '../context/CurrencyContext';
 import api from '../api';
 import {
   PageContainer, Card, SectionLabel, Avatar, Button,
-  IconButton, Input, Badge, EmptyState, Skeleton,
+  Badge, EmptyState, Skeleton, FormMessage, useToast,
 } from '../components/ui/index.js';
+import MembersSection from '../components/MembersSection';
 
-/* ─── Helpers ───────────────────────────────────────────────────────────────── */
-const getDaysInMonth  = (y, m) => new Date(y, m + 1, 0).getDate();
-const getFirstDay     = (y, m) => new Date(y, m, 1).getDay();
-const padDate = (n)  => String(n).padStart(2, '0');
-
-const EVENT_COLORS = {
-  reminder: 'bg-[var(--danger)]',
-  memory:   'bg-[var(--warning)]',
-};
-
-/* ─── Component ─────────────────────────────────────────────────────────────── */
 const Home = () => {
   const { user } = useContext(AuthContext);
-  const [house, setHouse]               = useState(null);
-  const [pendingMembers, setPendingMembers] = useState([]);
-  const [noteText, setNoteText]         = useState('');
-  const [currentDate, setCurrentDate]   = useState(new Date());
-  const [showEventModal, setShowEventModal] = useState(false);
-  const [selectedDateStr, setSelectedDateStr] = useState('');
-  const [selectedDayEvents, setSelectedDayEvents] = useState([]);
-  const [eventFormData, setEventFormData] = useState({ title: '', type: 'memory', id: null });
+  const { formatMinor } = useCurrency();
+  const navigate = useNavigate();
+  const toast = useToast();
+
+  const [dashboard, setDashboard] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const loadDashboard = useCallback(async () => {
+    if (!user?.houseId) return;
+    setError('');
+    try {
+      const res = await api.get(`/houses/${user.houseId}/dashboard`);
+      setDashboard(res.data);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to load dashboard.');
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.houseId]);
 
   useEffect(() => {
-    if (user?.houseId) {
-      api.get(`/house/${user.houseId}`)
-        .then((res) => { setHouse(res.data); setPendingMembers(res.data.pendingMembers || []); })
-        .catch(console.error);
-    }
-  }, [user]);
+    loadDashboard();
+  }, [loadDashboard]);
 
-  /* ── Admin actions ──────────────────────────────────────────────────────── */
   const handleApprove = async (userId, approve) => {
     try {
-      const res = await api.post(`/house/${user.houseId}/approve-member`, { userId, approve });
-      setHouse(res.data); setPendingMembers(res.data.pendingMembers || []);
-    } catch (err) { console.error(err); }
+      await api.post(`/house/${user.houseId}/approve-member`, { userId, approve });
+      toast.push(approve ? 'Member approved!' : 'Request declined', approve ? 'success' : 'info');
+      await loadDashboard();
+    } catch (err) {
+      toast.push(err.response?.data?.message || 'Could not update request', 'error');
+    }
   };
 
-  /* ── Sticky notes ───────────────────────────────────────────────────────── */
-  const handleAddNote = async (e) => {
-    e.preventDefault();
-    if (!noteText.trim()) return;
-    try {
-      const res = await api.post(`/house/${user.houseId}/notes`, { message: noteText });
-      setHouse(res.data); setNoteText('');
-    } catch (err) { console.error(err); }
-  };
-
-  const handleDeleteNote = async (noteId) => {
-    try {
-      const res = await api.delete(`/house/${user.houseId}/notes/${noteId}`);
-      setHouse(res.data);
-    } catch (err) { console.error(err); }
-  };
-
-  /* ── Calendar ───────────────────────────────────────────────────────────── */
-  const year      = currentDate.getFullYear();
-  const month     = currentDate.getMonth();
-  const daysCount = getDaysInMonth(year, month);
-  const firstDay  = getFirstDay(year, month);
-  const monthName = currentDate.toLocaleString('default', { month: 'long' });
-
-  const calendarDays = [];
-  for (let i = 0; i < firstDay; i++) calendarDays.push(null);
-  for (let i = 1; i <= daysCount; i++) calendarDays.push(i);
-
-  const formatDayStr = (d) =>
-    `${year}-${padDate(month + 1)}-${padDate(d)}`;
-
-  const handleDayClick = (d) => {
-    const dateStr = formatDayStr(d);
-    setSelectedDateStr(dateStr);
-    setSelectedDayEvents(house?.calendarEvents?.filter((e) => e.date === dateStr) || []);
-    setEventFormData({ title: '', type: 'memory', id: null });
-    setShowEventModal(true);
-  };
-
-  const handleEditClick = (ev) => {
-    setEventFormData({ title: ev.title, type: ev.type, id: ev._id });
-  };
-
-  const handleSaveEvent = async (e) => {
-    e.preventDefault();
-    try {
-      let updatedHouse;
-      if (eventFormData.id) {
-        const res = await api.put(`/house/${user.houseId}/calendar/${eventFormData.id}`, {
-          title: eventFormData.title, type: eventFormData.type,
-        });
-        updatedHouse = res.data;
-      } else {
-        const res = await api.post(`/house/${user.houseId}/calendar`, {
-          date: selectedDateStr, title: eventFormData.title, type: eventFormData.type,
-        });
-        updatedHouse = res.data;
-      }
-      setHouse(updatedHouse);
-      setSelectedDayEvents(updatedHouse.calendarEvents?.filter((ev) => ev.date === selectedDateStr) || []);
-      setEventFormData({ title: '', type: 'memory', id: null });
-    } catch (err) { console.error(err); }
-  };
-
-  const handleDeleteEvent = async (eventId) => {
-    try {
-      const res = await api.delete(`/house/${user.houseId}/calendar/${eventId}`);
-      setHouse(res.data);
-      setSelectedDayEvents(res.data.calendarEvents?.filter((ev) => ev.date === selectedDateStr) || []);
-    } catch (err) { console.error(err); }
-  };
-
-  /* ── Loading skeleton ───────────────────────────────────────────────────── */
-  if (!house) {
+  if (loading) {
     return (
       <PageContainer>
         <div className="flex flex-col gap-6">
           <Skeleton className="h-8 w-48" />
-          <div className="flex gap-3">
-            {[1,2,3].map(i => <Skeleton key={i} className="h-14 w-14" rounded="full" />)}
+          <div className="grid sm:grid-cols-2 gap-4">
+            <Skeleton className="h-32 w-full" />
+            <Skeleton className="h-32 w-full" />
+            <Skeleton className="h-32 w-full" />
+            <Skeleton className="h-32 w-full" />
           </div>
-          <Skeleton className="h-64 w-full" />
+          <Skeleton className="h-48 w-full" />
         </div>
       </PageContainer>
     );
   }
 
-  const isAdmin   = user._id === house.adminId;
+  if (error || !dashboard) {
+    return (
+      <PageContainer>
+        <FormMessage kind="error">{error || 'Could not load your home dashboard.'}</FormMessage>
+      </PageContainer>
+    );
+  }
+
+  const { house, myRole, needsMeToday, awayMembers, pinnedNotices, recentActivity, alerts } = dashboard;
+  const baseCurrency = house.baseCurrency || 'INR';
+  const isAdmin = myRole === 'admin' || String(user?._id) === String(house.adminId);
+  const { myTasks, myNetMinor, myTransfers, billsDueSoon, eventsToday } = needsMeToday;
+  const hasAlerts = alerts.expiringWarranties.length > 0 || alerts.dueServices.length > 0;
 
   return (
     <PageContainer>
       <div className="flex flex-col gap-8">
-
-        {/* ── House header ─────────────────────────────────────────────── */}
+        {/* House header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <div>
             <h1 className="text-2xl font-semibold text-[var(--text)] font-inter">{house.houseName}</h1>
@@ -152,32 +98,213 @@ const Home = () => {
           </div>
         </div>
 
-        {/* ── Members ──────────────────────────────────────────────────── */}
-        <section aria-labelledby="members-heading">
-          <SectionLabel id="members-heading" className="mb-3">House Members</SectionLabel>
-          <div className="flex flex-wrap gap-4">
-            {house.members.map((m) => (
-              <div key={m._id} className="flex flex-col items-center gap-1.5">
-                <div className="relative">
-                  <Avatar name={m.name} size="lg" />
-                  {house.adminId === m._id && (
-                    <span className="absolute -top-1 -right-1">
-                      <Badge variant="accent" className="text-[9px] px-1 py-0">admin</Badge>
-                    </span>
-                  )}
+        {/* Needs me today */}
+        <section aria-labelledby="needs-me-heading">
+          <SectionLabel id="needs-me-heading" className="mb-3">Needs Me Today</SectionLabel>
+          <div className="grid sm:grid-cols-2 gap-4">
+            {/* My tasks */}
+            <Card>
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <CheckSquare className="w-4 h-4 text-[var(--accent)]" aria-hidden="true" />
+                  <h2 className="text-sm font-semibold text-[var(--text)] font-inter">My Open Tasks</h2>
                 </div>
-                <span className="text-xs text-[var(--text-muted)] font-inter">{m.name}</span>
+                <Button variant="ghost" size="sm" onClick={() => navigate('/tasks')} className="!min-h-[32px] text-xs">
+                  View all
+                </Button>
               </div>
-            ))}
+              {myTasks.length === 0 ? (
+                <p className="text-xs text-[var(--text-muted)] font-inter">You have no open tasks assigned.</p>
+              ) : (
+                <ul className="flex flex-col gap-2">
+                  {myTasks.slice(0, 4).map((t) => (
+                    <li key={t._id} className="flex items-center justify-between gap-2 text-sm font-inter">
+                      <span className="truncate text-[var(--text)]">{t.title}</span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {t.isOverdue && <Badge variant="danger">Overdue</Badge>}
+                        {t.dueAt && (
+                          <span className="text-xs font-space-mono text-[var(--text-muted)]">
+                            {new Date(t.dueAt).toLocaleDateString()}
+                          </span>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+
+            {/* Who owes whom */}
+            <Card>
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <IndianRupee className="w-4 h-4 text-[var(--accent)]" aria-hidden="true" />
+                  <h2 className="text-sm font-semibold text-[var(--text)] font-inter">
+                    {myNetMinor >= 0 ? 'Owed To Me' : 'I Owe'}
+                  </h2>
+                </div>
+                <Button variant="ghost" size="sm" onClick={() => navigate('/ledger')} className="!min-h-[32px] text-xs">
+                  Settle up
+                </Button>
+              </div>
+              <p
+                className={[
+                  'text-2xl font-bold font-space-mono mb-2',
+                  myNetMinor > 0
+                    ? 'text-[var(--success)]'
+                    : myNetMinor < 0
+                      ? 'text-[var(--danger)]'
+                      : 'text-[var(--text)]',
+                ].join(' ')}
+              >
+                {formatMinor(Math.abs(myNetMinor), baseCurrency)}
+              </p>
+              {myTransfers.length === 0 ? (
+                <p className="text-xs text-[var(--text-muted)] font-inter">All settled up with housemates.</p>
+              ) : (
+                <ul className="flex flex-col gap-1 text-xs font-inter text-[var(--text-muted)]">
+                  {myTransfers.slice(0, 3).map((tr, i) => (
+                    <li key={i} className="flex justify-between">
+                      <span>{tr.fromName} → {tr.toName}</span>
+                      <span className="font-space-mono text-[var(--text)]">{formatMinor(tr.amountMinor, baseCurrency)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+
+            {/* Bills due soon */}
+            <Card>
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <Receipt className="w-4 h-4 text-[var(--accent)]" aria-hidden="true" />
+                  <h2 className="text-sm font-semibold text-[var(--text)] font-inter">Bills Due Soon</h2>
+                </div>
+                <Button variant="ghost" size="sm" onClick={() => navigate('/ledger')} className="!min-h-[32px] text-xs">
+                  Ledger
+                </Button>
+              </div>
+              {billsDueSoon.length === 0 ? (
+                <p className="text-xs text-[var(--text-muted)] font-inter">No bills due in the next 7 days.</p>
+              ) : (
+                <ul className="flex flex-col gap-2">
+                  {billsDueSoon.slice(0, 4).map((b) => (
+                    <li key={b.instanceId} className="flex items-center justify-between text-xs">
+                      <span className="font-inter font-medium text-[var(--text)] truncate">{b.name}</span>
+                      <span className="font-space-mono text-[var(--text-muted)] shrink-0">
+                        {new Date(b.dueDate).toLocaleDateString()}
+                        {b.amountMinor !== null && ` · ${formatMinor(b.amountMinor, b.currency)}`}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+
+            {/* Events today */}
+            <Card>
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <Calendar className="w-4 h-4 text-[var(--accent)]" aria-hidden="true" />
+                  <h2 className="text-sm font-semibold text-[var(--text)] font-inter">Events Today</h2>
+                </div>
+                <Button variant="ghost" size="sm" onClick={() => navigate('/house')} className="!min-h-[32px] text-xs">
+                  Calendar
+                </Button>
+              </div>
+              {eventsToday.length === 0 ? (
+                <p className="text-xs text-[var(--text-muted)] font-inter">Nothing scheduled for today.</p>
+              ) : (
+                <ul className="flex flex-col gap-2">
+                  {eventsToday.slice(0, 4).map((ev, idx) => (
+                    <li key={`${ev._id}-${idx}`} className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-inter font-medium text-[var(--text)] truncate">{ev.title}</span>
+                      <span className="font-space-mono text-[var(--text-muted)] shrink-0">
+                        {ev.allDay ? 'All day' : new Date(ev.occurrenceStartAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
           </div>
         </section>
 
-        {/* ── Pending join requests (admin only) ───────────────────────── */}
-        {isAdmin && pendingMembers.length > 0 && (
+        {/* Pinned notices (sticky note touch) */}
+        {pinnedNotices.length > 0 && (
+          <section aria-labelledby="pinned-notices-heading">
+            <SectionLabel id="pinned-notices-heading" className="mb-3">Pinned Notices</SectionLabel>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {pinnedNotices.map((n, idx) => (
+                <div
+                  key={n._id}
+                  className={`sticky-note ${idx % 2 === 0 ? 'sticky-note-tilt-l' : 'sticky-note-tilt-r'}`}
+                >
+                  <p className="font-caveat text-xl font-bold text-[#3A3010]">{n.title}</p>
+                  <p className="font-caveat text-lg text-[#3A3010] mt-1">{n.body}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Who is away */}
+        {awayMembers.length > 0 && (
+          <section aria-labelledby="away-now-heading">
+            <SectionLabel id="away-now-heading" className="mb-3">Currently Away</SectionLabel>
+            <Card>
+              <div className="flex flex-wrap gap-3">
+                {awayMembers.map((a) => (
+                  <div key={a.userId} className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-[var(--surface-subtle)] border border-[var(--border)]">
+                    <CalendarOff className="w-3.5 h-3.5 text-[var(--warning)]" aria-hidden="true" />
+                    <span className="text-xs font-semibold font-inter text-[var(--text)]">{a.name}</span>
+                    <span className="text-[11px] font-space-mono text-[var(--text-muted)]">
+                      until {new Date(a.to).toLocaleDateString()}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          </section>
+        )}
+
+        {/* Warranty & Service Alerts */}
+        {hasAlerts && (
+          <section aria-labelledby="alerts-heading">
+            <SectionLabel id="alerts-heading" className="mb-3">Warranty & Service Alerts</SectionLabel>
+            <Card>
+              <div className="divide-y divide-[var(--border)]">
+                {alerts.expiringWarranties.map((a) => (
+                  <div key={a._id} className="flex items-center justify-between py-2 gap-2">
+                    <div className="flex items-center gap-2">
+                      <AlertTriangle className="w-4 h-4 text-[var(--warning)] shrink-0" aria-hidden="true" />
+                      <span className="text-sm font-medium text-[var(--text)] font-inter">{a.name} warranty</span>
+                    </div>
+                    <Badge variant="warning">{new Date(a.warrantyExpiry).toLocaleDateString()}</Badge>
+                  </div>
+                ))}
+                {alerts.dueServices.map((s) => (
+                  <div key={s._id} className="flex items-center justify-between py-2 gap-2">
+                    <div className="flex items-center gap-2">
+                      <AlertTriangle className="w-4 h-4 text-[var(--danger)] shrink-0" aria-hidden="true" />
+                      <span className="text-sm font-medium text-[var(--text)] font-inter">{s.title}</span>
+                    </div>
+                    <Badge variant="danger">{new Date(s.nextDueDate).toLocaleDateString()}</Badge>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          </section>
+        )}
+
+        {/* House Members & Pending Requests */}
+        <MembersSection house={house} onHouseRefresh={loadDashboard} />
+
+        {isAdmin && house.pendingMembers?.length > 0 && (
           <Card>
             <SectionLabel className="mb-3">Pending Join Requests</SectionLabel>
             <div className="flex flex-col divide-y divide-[var(--border)]">
-              {pendingMembers.map((m) => (
+              {house.pendingMembers.map((m) => (
                 <div key={m._id} className="flex items-center justify-between py-3 gap-4">
                   <div className="flex items-center gap-3">
                     <Avatar name={m.name} size="sm" />
@@ -187,8 +314,8 @@ const Home = () => {
                     </div>
                   </div>
                   <div className="flex gap-2">
-                    <Button size="sm" variant="primary"    onClick={() => handleApprove(m._id, true)}>Approve</Button>
-                    <Button size="sm" variant="danger"     onClick={() => handleApprove(m._id, false)}>Reject</Button>
+                    <Button size="sm" variant="primary" onClick={() => handleApprove(m._id, true)}>Approve</Button>
+                    <Button size="sm" variant="danger" onClick={() => handleApprove(m._id, false)}>Reject</Button>
                   </div>
                 </div>
               ))}
@@ -196,216 +323,36 @@ const Home = () => {
           </Card>
         )}
 
-        {/* ── Calendar ─────────────────────────────────────────────────── */}
-        <Card>
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-base font-semibold text-[var(--text)] font-inter">
-              {monthName} {year}
-            </h2>
-            <div className="flex gap-1">
-              <IconButton label="Previous month" size="sm" onClick={() => setCurrentDate(new Date(year, month - 1, 1))}>
-                <ChevronLeft className="w-4 h-4" />
-              </IconButton>
-              <IconButton label="Next month" size="sm" onClick={() => setCurrentDate(new Date(year, month + 1, 1))}>
-                <ChevronRight className="w-4 h-4" />
-              </IconButton>
-            </div>
-          </div>
-
-          {/* Day-of-week headers */}
-          <div className="grid grid-cols-7 mb-1" role="row">
-            {['S','M','T','W','T','F','S'].map((d, i) => (
-              <div key={i} className="text-center text-[10px] font-semibold text-[var(--text-muted)] font-inter uppercase py-1">
-                {d}
-              </div>
-            ))}
-          </div>
-
-          {/* Days */}
-          <div className="grid grid-cols-7 gap-y-1">
-            {calendarDays.map((d, i) => {
-              if (!d) return <div key={`e-${i}`} aria-hidden="true" />;
-              const dateStr   = formatDayStr(d);
-              const dayEvents = house.calendarEvents?.filter((e) => e.date === dateStr) || [];
-              const isToday   = new Date().toDateString() === new Date(year, month, d).toDateString();
-
-              return (
-                <button
-                  key={d}
-                  onClick={() => handleDayClick(d)}
-                  aria-label={`${monthName} ${d}${dayEvents.length ? `, ${dayEvents.length} event${dayEvents.length > 1 ? 's' : ''}` : ''}`}
-                  className={[
-                    'relative flex flex-col items-center py-1.5 rounded-[6px] transition-base',
-                    'hover:bg-[var(--surface-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]',
-                    isToday ? 'bg-[color-mix(in_srgb,var(--accent)_12%,transparent)] font-bold' : '',
-                  ].join(' ')}
-                >
-                  <span className={`text-sm font-inter ${isToday ? 'text-[var(--accent)]' : 'text-[var(--text)]'}`}>
-                    {d}
-                  </span>
-                  {dayEvents.length > 0 && (
-                    <div className="flex gap-0.5 mt-0.5">
-                      {dayEvents.slice(0, 3).map((ev, idx) => (
-                        <span
-                          key={idx}
-                          className={`w-1.5 h-1.5 rounded-full ${EVENT_COLORS[ev.type] || 'bg-[var(--text-muted)]'}`}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Legend */}
-          <div className="flex gap-4 mt-4 pt-3 border-t border-[var(--border)]">
-            <div className="flex items-center gap-1.5 text-xs text-[var(--text-muted)] font-inter">
-              <span className="w-2 h-2 rounded-full bg-[var(--danger)]" /> reminder
-            </div>
-            <div className="flex items-center gap-1.5 text-xs text-[var(--text-muted)] font-inter">
-              <span className="w-2 h-2 rounded-full bg-[var(--warning)]" /> memory
-            </div>
-          </div>
-        </Card>
-
-        {/* ── Sticky notes board ───────────────────────────────────────── */}
-        <section aria-labelledby="notes-heading">
-          <SectionLabel id="notes-heading" className="mb-3">Kin Notes</SectionLabel>
-
-          {/* Add note */}
-          <form onSubmit={handleAddNote} className="flex gap-2 mb-5" aria-label="Add a note">
-            <input
-              type="text"
-              className="flex-1 rounded-[8px] border border-[var(--border)] px-3 py-2 text-sm font-inter bg-[var(--surface)] text-[var(--text)] placeholder:text-[var(--text-muted)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] transition-base"
-              placeholder="Write a note for the house…"
-              value={noteText}
-              onChange={(e) => setNoteText(e.target.value)}
-              required
-            />
-            <Button type="submit" variant="primary" size="sm" aria-label="Pin note">
-              <Plus className="w-4 h-4" /> Pin
+        {/* Recent Activity */}
+        <section aria-labelledby="recent-activity-heading">
+          <div className="flex items-center justify-between mb-3">
+            <SectionLabel id="recent-activity-heading">Recent Activity</SectionLabel>
+            <Button variant="ghost" size="sm" onClick={() => navigate('/house')} className="!min-h-[32px] text-xs">
+              Open House Hub
             </Button>
-          </form>
-
-          {house.stickyNotes?.length > 0 ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-              {house.stickyNotes.map((note, i) => (
-                <div
-                  key={note._id}
-                  className={`sticky-note ${i % 2 === 0 ? 'sticky-note-tilt-l' : 'sticky-note-tilt-r'} flex flex-col justify-between`}
-                >
-                  <p className="flex-1 text-[#3A3010] font-caveat text-lg leading-snug">{note.message}</p>
-                  <div className="flex justify-between items-end mt-3">
-                    <span className="text-[10px] font-inter text-[#3A3010]/60">
-                      — {note.author?.name || 'Someone'}
+          </div>
+          <Card noPadding>
+            {recentActivity.length === 0 ? (
+              <EmptyState
+                icon={<ActivityIcon className="w-7 h-7" />}
+                title="No recent activity"
+                description="Tasks, expenses, notices, and events will show up here."
+              />
+            ) : (
+              <ul className="divide-y divide-[var(--border)]">
+                {recentActivity.map((item) => (
+                  <li key={item._id} className="flex items-center justify-between gap-3 px-4 py-3">
+                    <span className="text-sm font-inter text-[var(--text)] truncate">{item.summary}</span>
+                    <span className="text-xs font-space-mono text-[var(--text-muted)] shrink-0">
+                      {new Date(item.createdAt).toLocaleDateString()}
                     </span>
-                    <IconButton
-                      label="Delete note"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleDeleteNote(note._id)}
-                      className="text-[#3A3010]/50 hover:text-[#3A3010]"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </IconButton>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <EmptyState
-              title="No notes yet"
-              body="Pin a quick message for everyone in the house."
-            />
-          )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
         </section>
       </div>
-
-      {/* ── Calendar event modal ──────────────────────────────────────── */}
-      {showEventModal && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px]" onClick={() => setShowEventModal(false)} />
-          <div className="relative w-full sm:max-w-sm bg-[var(--surface)] rounded-t-[16px] sm:rounded-[12px] shadow-[var(--shadow-lg)] flex flex-col max-h-[90dvh] overflow-y-auto">
-
-            {/* Modal header */}
-            <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)]">
-              <div>
-                <p className="text-xs text-[var(--text-muted)] font-inter uppercase tracking-wider">Events</p>
-                <h2 className="text-base font-semibold text-[var(--text)] font-inter font-space-mono">{selectedDateStr}</h2>
-              </div>
-              <IconButton label="Close" size="sm" onClick={() => setShowEventModal(false)}>
-                <X className="w-4 h-4" />
-              </IconButton>
-            </div>
-
-            <div className="px-5 py-4 flex flex-col gap-5">
-              {/* Existing events */}
-              {selectedDayEvents.length > 0 ? (
-                <div className="flex flex-col gap-3">
-                  {selectedDayEvents.map((ev) => (
-                    <div key={ev._id} className="flex items-start justify-between gap-3 pb-3 border-b border-[var(--border)]">
-                      <div className="flex flex-col gap-1">
-                        <Badge variant={ev.type === 'reminder' ? 'danger' : 'warning'}>{ev.type}</Badge>
-                        <p className="text-sm font-semibold text-[var(--text)] font-inter">{ev.title}</p>
-                      </div>
-                      <div className="flex gap-1">
-                        <IconButton label="Edit event" size="sm" onClick={() => handleEditClick(ev)}>
-                          <Edit2 className="w-3.5 h-3.5" />
-                        </IconButton>
-                        <IconButton label="Delete event" variant="danger" size="sm" onClick={() => handleDeleteEvent(ev._id)}>
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </IconButton>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-sm text-[var(--text-muted)] font-inter italic">Nothing planned for this day.</p>
-              )}
-
-              {/* Add / edit form */}
-              <form onSubmit={handleSaveEvent} className="flex flex-col gap-3 pt-3 border-t border-[var(--border)]">
-                <p className="text-sm font-semibold text-[var(--text)] font-inter">
-                  {eventFormData.id ? 'Edit Event' : 'Add Event'}
-                </p>
-                <Input
-                  type="text"
-                  placeholder="What's happening?"
-                  value={eventFormData.title}
-                  onChange={(e) => setEventFormData({ ...eventFormData, title: e.target.value })}
-                  required
-                />
-                <div className="flex gap-4">
-                  {['memory', 'reminder'].map((t) => (
-                    <label key={t} className="flex items-center gap-2 text-sm font-inter text-[var(--text)] cursor-pointer">
-                      <input
-                        type="radio"
-                        name="event-type"
-                        value={t}
-                        checked={eventFormData.type === t}
-                        onChange={() => setEventFormData({ ...eventFormData, type: t })}
-                        className="accent-[var(--accent)]"
-                      />
-                      {t}
-                    </label>
-                  ))}
-                </div>
-                <div className="flex gap-2 justify-end">
-                  {eventFormData.id && (
-                    <Button type="button" variant="ghost" size="sm" onClick={() => setEventFormData({ title: '', type: 'memory', id: null })}>
-                      Cancel
-                    </Button>
-                  )}
-                  <Button type="submit" variant="primary" size="sm">
-                    {eventFormData.id ? 'Save' : 'Add'}
-                  </Button>
-                </div>
-              </form>
-            </div>
-          </div>
-        </div>
-      )}
     </PageContainer>
   );
 };

@@ -3,13 +3,18 @@ import { useNavigate } from 'react-router-dom';
 import { LogOut } from 'lucide-react';
 import api from '../api';
 import { AuthContext } from '../context/AuthContext';
+import { useCurrency } from '../context/CurrencyContext';
+import CurrencySelector from '../components/CurrencySelector';
+import AwayManager from '../components/AwayManager';
 import {
   PageContainer, Card, SectionLabel, Button, Input,
-  Avatar, Skeleton, FormMessage,
+  Avatar, Skeleton, FormMessage, useToast,
 } from '../components/ui/index.js';
 
 const Profile = () => {
   const { logout } = useContext(AuthContext);
+  const { currency, changeCurrency } = useCurrency();
+  const toast = useToast();
   const navigate = useNavigate();
   const [profileData, setProfileData]       = useState(null);
   const [loading, setLoading]               = useState(true);
@@ -137,6 +142,31 @@ const Profile = () => {
               <p className="text-sm text-[var(--text-muted)] font-inter italic">Not part of a Kin yet.</p>
             )}
           </Card>
+        </section>
+
+        {/* ── Preferences ──────────────────────────────────────────────── */}
+        <section aria-labelledby="prefs-heading">
+          <SectionLabel id="prefs-heading" className="mb-3">Display Currency</SectionLabel>
+          <Card className="max-w-sm">
+            <CurrencySelector
+              label="Preferred currency"
+              value={currency}
+              onChange={async (code) => {
+                await changeCurrency(code);
+                toast.push(`Display currency set to ${code}`, 'success');
+              }}
+              id="profile-currency"
+            />
+            <p className="text-xs text-[var(--text-muted)] font-inter mt-2">
+              Amounts across Kin convert live using cached exchange rates.
+            </p>
+          </Card>
+        </section>
+
+        {/* ── Away Mode ────────────────────────────────────────────────── */}
+        <section aria-labelledby="away-heading">
+          <SectionLabel id="away-heading" className="mb-3">Presence & Away Mode</SectionLabel>
+          <AwayManager />
         </section>
 
         {/* ── Security ─────────────────────────────────────────────────── */}

@@ -1,5 +1,5 @@
 import React, { useState, useContext } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import { Button, Input, Card, FormMessage } from '../components/ui/index.js';
 
@@ -12,6 +12,9 @@ const Register = () => {
   const [loading, setLoading] = useState(false);
   const { register } = useContext(AuthContext);
   const navigate     = useNavigate();
+  const [searchParams] = useSearchParams();
+  const rawRedirect = searchParams.get('redirect') || '';
+  const safeRedirect = rawRedirect.startsWith('/join/') ? rawRedirect : '/onboarding';
 
   const set = (key) => (e) => setFormData((f) => ({ ...f, [key]: e.target.value }));
 
@@ -34,7 +37,7 @@ const Register = () => {
         formData.name, formData.username, formData.email,
         formData.password, formData.dob, formData.age, formData.gender,
       );
-      navigate('/onboarding');
+      navigate(safeRedirect);
     } catch (err) {
       setError(err.response?.data?.message || 'Registration failed.');
     } finally {
@@ -95,7 +98,10 @@ const Register = () => {
 
           <p className="text-center mt-5 text-sm text-[var(--text-muted)] font-inter">
             Already have an account?{' '}
-            <Link to="/login" className="text-[var(--accent)] font-semibold hover:text-[var(--accent-hover)]">
+            <Link
+              to={rawRedirect.startsWith('/join/') ? `/login?redirect=${encodeURIComponent(rawRedirect)}` : '/login'}
+              className="text-[var(--accent)] font-semibold hover:text-[var(--accent-hover)]"
+            >
               Log in
             </Link>
           </p>

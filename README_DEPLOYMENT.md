@@ -1,83 +1,80 @@
 # Deployment Guide
 
-This document provides a step-by-step guide to deploying the HiveHold application. The backend will be deployed to **Render** and the frontend to **Vercel**.
+This guide covers deploying **Kin (HiveHold)** with **MongoDB Atlas** (database), **Render** (Express backend), and **Vercel** (Vite React frontend).
 
 ## Prerequisites
-- A GitHub account.
-- A Render account (https://render.com).
-- A Vercel account (https://vercel.com).
-- A MongoDB Atlas account for your database.
-- Push your local code repository to a GitHub repository.
+
+- GitHub repository pushed with latest code
+- MongoDB Atlas cluster
+- Render account (`https://render.com`)
+- Vercel account (`https://vercel.com`)
 
 ---
 
-## 1. Setting up MongoDB Atlas (Database)
-If you haven't already deployed your database to MongoDB Atlas:
-1. Go to [MongoDB Atlas](https://www.mongodb.com/cloud/atlas) and sign in.
-2. Create a new Cluster (the free tier works fine).
-3. Under **Database Access**, create a new database user with a username and password.
-4. Under **Network Access**, click **Add IP Address** and choose **Allow Access from Anywhere** (0.0.0.0/0).
-5. Click **Connect** on your cluster, select **Connect your application**, and copy the connection string (URI). Replace `<password>` with your database user's password. Keep this URI handy.
+## 1. Set Up MongoDB Atlas
+
+1. Create a free/paid cluster on [MongoDB Atlas](https://www.mongodb.com/cloud/atlas).
+2. Under **Database Access**, create a database user with read/write access.
+3. Under **Network Access**, allow access from your deployment hosts (`0.0.0.0/0` for Render dynamic IPs, or static outbound IPs if using paid Render plans).
+4. Copy the connection URI (`mongodb+srv://...`) and replace `<password>`.
 
 ---
 
-## 2. Deploying the Backend to Render
+## 2. Deploy the Backend to Render
 
-1. Log in to [Render](https://dashboard.render.com).
-2. Click on **New** and select **Web Service**.
-3. Connect your GitHub account and select your `HiveHold` repository.
-4. Fill in the following details:
-   - **Name:** Choose a name (e.g., `hivehold-backend`).
-   - **Root Directory:** `backend`
-   - **Environment:** `Node`
-   - **Build Command:** `npm install`
-   - **Start Command:** `npm start` (or `node server.js` if you don't have a start script)
-5. Scroll down to **Environment Variables** and click **Add Environment Variable**. Add the following:
+1. Create a new **Web Service** on [Render](https://dashboard.render.com) pointing to your repository.
+2. Configure:
+   - **Root Directory**: `backend`
+   - **Environment**: `Node`
+   - **Build Command**: `npm install`
+   - **Start Command**: `npm start`
+3. Add **Environment Variables**:
    - `PORT`: `10000`
-   - `MONGO_URI`: *(Paste your MongoDB Atlas connection string here)*
-   - `JWT_SECRET`: *(Create a strong random string for signing JWT tokens)*
-6. Choose the **Free** instance type (or whichever suits you).
-7. Click **Create Web Service**.
-8. Wait for the deployment to finish. Once it says "Live", copy the Render web service URL (e.g., `https://hivehold-backend.onrender.com`). You will need this for the frontend!
+   - `MONGO_URI`: Your MongoDB Atlas connection string
+   - `JWT_SECRET`: Strong random secret (`>= 32` chars)
+   - `STORAGE_DRIVER`: `local` (attach a Render Persistent Disk mounted to `LOCAL_UPLOAD_DIR` so uploaded receipts/documents survive redeploys; otherwise files on ephemeral disk reset on restart)
+   - `LOCAL_UPLOAD_DIR`: e.g. `/var/data/kin-uploads` (if using a Render Persistent Disk)
+   - `MAX_UPLOAD_MB`: `5`
+   - `DEFAULT_CURRENCY`: `INR`
+   - `FX_API_URL`: `https://open.er-api.com/v6/latest/USD`
+   - `FX_FALLBACK_ENABLED`: `true`
+   - `INVITE_DEFAULT_EXPIRY_DAYS`: `7`
+   - `CRON_ENABLED`: `true` (set `false` on worker replicas if running multiple backend instances to prevent duplicate cron triggers)
+4. Deploy and copy the live backend URL (e.g. `https://kin-backend.onrender.com`).
+
+### Upgrading Existing Databases
+
+Run the idempotent migrations against your `MONGO_URI` in order:
+
+```bash
+node backend/scripts/migrate-currency.js
+node backend/scripts/migrate-phase1.js
+node backend/scripts/migrate-phase2.js
+node backend/scripts/migrate-phase3.js
+```
+
+Optional demo data (safe to re-run):
+
+```bash
+node backend/scripts/seed-demo.js
+```
 
 ---
 
-## 3. Preparing the Frontend for Deployment
+## 3. Deploy the Frontend to Vercel
 
-Before deploying the frontend to Vercel, make sure it points to the new Render backend.
-
-1. Open your frontend code (specifically wherever your API base URL is defined, such as `frontend/src/api.js`).
-2. Make sure it uses an environment variable for the backend URL. For example:
-   ```javascript
-   const api = axios.create({
-     baseURL: import.meta.env.VITE_API_URL || 'http://localhost:5000/api',
-   });
-   ```
-3. Commit and push any changes to your GitHub repository.
+1. Import your GitHub repository in [Vercel](https://vercel.com).
+2. Configure:
+   - **Framework Preset**: `Vite`
+   - **Root Directory**: `frontend`
+3. Add **Environment Variables**:
+   - `VITE_API_URL`: `https://kin-backend.onrender.com/api` (your Render URL + `/api`)
+4. Deploy. `frontend/src/api.js` reads `import.meta.env.VITE_API_URL` automatically and falls back to `http://localhost:5000/api` for local development.
 
 ---
 
-## 4. Deploying the Frontend to Vercel
+## 4. Post-Deploy Smoke Checks
 
-1. Log in to [Vercel](https://vercel.com).
-2. Click **Add New...** and select **Project**.
-3. Connect your GitHub account and import the `HiveHold` repository.
-4. Configure the Project:
-   - **Project Name:** Choose a name (e.g., `hivehold`).
-   - **Framework Preset:** `Vite`
-   - **Root Directory:** `frontend` (Click edit and select the `frontend` folder).
-5. Open the **Environment Variables** section and add:
-   - **Name:** `VITE_API_URL`
-   - **Value:** *(Paste your Render backend URL, appending `/api` if needed. e.g., `https://hivehold-backend.onrender.com/api`)*
-6. Click **Deploy**.
-7. Vercel will build and deploy your Vite React application.
-8. Once the deployment is complete, Vercel will provide you with a live domain link for your frontend.
-
----
-
-## 5. Final Checks
-- Open your Vercel frontend URL in the browser.
-- Try creating an account or logging in to test if the frontend communicates properly with the Render backend.
-- Ensure that creating communities, joining houses, and pinning notes works as expected.
-
-Congratulations! Your HiveHold application is now live on the web!
+1. Register or sign in via the Vercel URL and verify currency preference saves.
+2. Verify `/api/currency/rates` returns FX rates (`200 OK`).
+3. Create a house invite link, record a test expense + receipt upload, and confirm notifications appear in the header bell.

@@ -1,278 +1,361 @@
-import React, { useState, useEffect, useContext } from 'react';
-import { Plus, Trash2, CheckSquare, Square } from 'lucide-react';
+import React, { useState, useEffect, useContext, useCallback } from 'react';
+import {
+  Plus, BellRing, CheckSquare, Trash2, Clock, Camera,
+} from 'lucide-react';
 import api from '../api';
 import { AuthContext } from '../context/AuthContext';
 import {
-  PageContainer, Card, SectionLabel, Button, Input,
-  Badge, Avatar, EmptyState, Skeleton, IconButton,
+  PageContainer, Card, Button, Badge, Avatar,
+  EmptyState, Skeleton, IconButton, useToast,
 } from '../components/ui/index.js';
+import TaskFormModal from '../components/tasks/TaskFormModal';
+import TaskDetailModal from '../components/tasks/TaskDetailModal';
+import ChoresSection from '../components/tasks/ChoresSection';
+import LeaderboardSection from '../components/tasks/LeaderboardSection';
 
-const PRIORITY_META = {
-  High:   { label: 'High',   variant: 'danger'  },
-  Medium: { label: 'Medium', variant: 'warning' },
-  Low:    { label: 'Low',    variant: 'neutral' },
+const STATUS_BADGE = {
+  todo: 'neutral',
+  in_progress: 'accent',
+  done: 'success',
+};
+
+const PRIO_BADGE = {
+  low: 'neutral',
+  medium: 'warning',
+  high: 'danger',
+  urgent: 'danger',
 };
 
 const Tasks = () => {
   const { user } = useContext(AuthContext);
-  const [house, setHouse]       = useState(null);
-  const [tasks, setTasks]       = useState([]);
-  const [members, setMembers]   = useState([]);
-  const [showForm, setShowForm] = useState(false);
-  const [formData, setFormData] = useState({ title: '', priority: 'Medium', assignedTo: '' });
-  const [standingForm, setStandingForm] = useState({ title: '', frequency: '' });
-  const [showChoreForm, setShowChoreForm] = useState(false);
+  const toast = useToast();
+
+  const [tab, setTab] = useState('tasks'); // 'tasks' | 'chores' | 'leaderboard'
+  const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'todo' | 'in_progress' | 'done'
+  const [loading, setLoading] = useState(true);
+  const [membersData, setMembersData] = useState(null);
+  const [tasks, setTasks] = useState([]);
+  const [taskLabels, setTaskLabels] = useState([]);
+  const [leadHours, setLeadHours] = useState(24);
+  const [nextCursor, setNextCursor] = useState(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [chores, setChores] = useState([]);
+  const [leaderboard, setLeaderboard] = useState(null);
+
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [activeTask, setActiveTask] = useState(null);
+
+  const houseId = user?.houseId;
+
+  const loadAll = useCallback(async () => {
+    if (!houseId) return;
+    try {
+      const params = { limit: 30 };
+      if (statusFilter !== 'all') params.status = statusFilter;
+
+      const [memRes, taskRes, choreRes, lbRes] = await Promise.all([
+        api.get(`/houses/${houseId}/members`),
+        api.get(`/houses/${houseId}/tasks`, { params }),
+        api.get(`/houses/${houseId}/chores`),
+        api.get(`/houses/${houseId}/tasks/leaderboard`),
+      ]);
+      setMembersData(memRes.data);
+      setTasks(taskRes.data.items || []);
+      setTaskLabels(taskRes.data.taskLabels || []);
+      setLeadHours(taskRes.data.taskReminderLeadHours || 24);
+      setNextCursor(taskRes.data.nextCursor || null);
+      setHasMore(Boolean(taskRes.data.hasMore));
+      setChores(choreRes.data.chores || []);
+      setLeaderboard(lbRes.data);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [houseId, statusFilter]);
 
   useEffect(() => {
-    if (user?.houseId) {
-      api.get(`/house/${user.houseId}`)
-        .then((res) => { setHouse(res.data); setTasks(res.data.tasks || []); setMembers(res.data.members || []); })
-        .catch(console.error);
+    loadAll();
+  }, [loadAll]);
+
+  const loadMore = async () => {
+    if (!houseId || !nextCursor) return;
+    try {
+      const params = { limit: 30, cursor: nextCursor };
+      if (statusFilter !== 'all') params.status = statusFilter;
+      const res = await api.get(`/houses/${houseId}/tasks`, { params });
+      setTasks((prev) => [...prev, ...(res.data.items || [])]);
+      setNextCursor(res.data.nextCursor || null);
+      setHasMore(Boolean(res.data.hasMore));
+    } catch {
+      toast.push('Could not load more tasks', 'error');
     }
-  }, [user]);
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    try {
-      const payload = { ...formData };
-      if (!payload.assignedTo) delete payload.assignedTo;
-      const res = await api.post(`/house/${user.houseId}/tasks`, payload);
-      setTasks((prev) => [...prev, res.data]);
-      setShowForm(false);
-      setFormData({ title: '', priority: 'Medium', assignedTo: '' });
-    } catch (err) { console.error(err); }
   };
 
-  const handleToggle = async (taskId, currentStatus) => {
-    const newStatus = currentStatus === 'Done' ? 'Pending' : 'Done';
+  const handleToggleDone = async (task) => {
+    const nextStatus = task.status === 'done' ? 'todo' : 'done';
+    if (nextStatus === 'done' && task.requirePhotoProof && !task.proofUploadId) {
+      setActiveTask(task);
+      toast.push('Upload photo proof before marking this task done', 'info');
+      return;
+    }
     try {
-      const res = await api.put(`/house/tasks/${taskId}`, { status: newStatus });
-      setTasks((prev) => prev.map((t) => (t._id === taskId ? res.data : t)));
-    } catch (err) { console.error(err); }
+      await api.patch(`/houses/${houseId}/tasks/${task._id}`, { status: nextStatus });
+      toast.push(nextStatus === 'done' ? 'Task completed!' : 'Task reopened', 'success');
+      await loadAll();
+    } catch (err) {
+      toast.push(err.response?.data?.message || 'Could not update task', 'error');
+    }
   };
 
-  const handleAddStandingChore = async (e) => {
-    e.preventDefault();
+  const handleDeleteTask = async (taskId) => {
     try {
-      const res = await api.post(`/house/${user.houseId}/standing-chores`, standingForm);
-      setHouse(res.data);
-      setStandingForm({ title: '', frequency: '' });
-      setShowChoreForm(false);
-    } catch (err) { console.error(err); }
+      await api.delete(`/houses/${houseId}/tasks/${taskId}`);
+      toast.push('Task deleted', 'info');
+      await loadAll();
+    } catch (err) {
+      toast.push(err.response?.data?.message || 'Could not delete task', 'error');
+    }
   };
 
-  const handleDeleteStandingChore = async (choreId) => {
+  const handleNudge = async (taskId) => {
     try {
-      const res = await api.delete(`/house/${user.houseId}/standing-chores/${choreId}`);
-      setHouse(res.data);
-    } catch (err) { console.error(err); }
+      await api.post(`/houses/${houseId}/tasks/${taskId}/nudge`);
+      toast.push('Gentle nudge sent!', 'success');
+    } catch (err) {
+      toast.push(err.response?.data?.message || 'Could not nudge task', 'error');
+    }
   };
 
-  if (!house) {
+  if (loading || !membersData) {
     return (
       <PageContainer>
         <div className="flex flex-col gap-4">
-          {[1,2,3,4].map(i => <Skeleton key={i} className="h-14 w-full" />)}
+          <Skeleton className="h-10 w-48" />
+          <Skeleton className="h-24 w-full" />
+          <Skeleton className="h-24 w-full" />
         </div>
       </PageContainer>
     );
   }
 
-  const pending  = tasks.filter((t) => t.status !== 'Done');
-  const done     = tasks.filter((t) => t.status === 'Done');
+  const isGuest = membersData.myRole === 'guest';
+  const nowTs = Date.now();
 
   return (
     <PageContainer>
-      <div className="flex flex-col gap-8">
-
-        {/* ── Header ───────────────────────────────────────────────────── */}
-        <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-semibold text-[var(--text)] font-inter">Tasks</h1>
-          <Button
-            variant={showForm ? 'ghost' : 'primary'}
-            size="sm"
-            onClick={() => setShowForm((v) => !v)}
-          >
-            {showForm ? 'Cancel' : <><Plus className="w-4 h-4" /> Add Task</>}
-          </Button>
+      <div className="flex flex-col gap-6">
+        {/* Header */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-semibold text-[var(--text)] font-inter">Tasks & Chores</h1>
+          {!isGuest && tab === 'tasks' && (
+            <Button variant="primary" size="sm" onClick={() => setShowCreateModal(true)}>
+              <Plus className="w-4 h-4" aria-hidden="true" /> New Task
+            </Button>
+          )}
         </div>
 
-        {/* ── Add task form ────────────────────────────────────────────── */}
-        {showForm && (
-          <Card>
-            <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
-              <Input
-                label="Task title"
-                type="text"
-                placeholder="e.g. Take out the trash"
-                value={formData.title}
-                onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                required
-              />
-              <div className="grid grid-cols-2 gap-4">
-                {/* Assign to */}
-                <div className="flex flex-col gap-1">
-                  <label className="text-sm font-semibold text-[var(--text)] font-inter">Assign to</label>
-                  <select
-                    value={formData.assignedTo}
-                    onChange={(e) => setFormData({ ...formData, assignedTo: e.target.value })}
-                    className="rounded-[8px] border border-[var(--border)] px-3 py-2 text-sm font-inter bg-[var(--surface)] text-[var(--text)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] transition-base"
-                  >
-                    <option value="">Unassigned</option>
-                    {members.map((m) => <option key={m._id} value={m._id}>{m.name}</option>)}
-                  </select>
-                </div>
-                {/* Priority */}
-                <div className="flex flex-col gap-1">
-                  <label className="text-sm font-semibold text-[var(--text)] font-inter">Priority</label>
-                  <select
-                    value={formData.priority}
-                    onChange={(e) => setFormData({ ...formData, priority: e.target.value })}
-                    className="rounded-[8px] border border-[var(--border)] px-3 py-2 text-sm font-inter bg-[var(--surface)] text-[var(--text)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] transition-base"
-                  >
-                    <option value="Low">Low</option>
-                    <option value="Medium">Medium</option>
-                    <option value="High">High</option>
-                  </select>
-                </div>
-              </div>
-              <div className="flex justify-end gap-2 pt-1">
-                <Button type="button" variant="ghost" size="sm" onClick={() => setShowForm(false)}>Cancel</Button>
-                <Button type="submit" variant="primary" size="sm">Add Task</Button>
-              </div>
-            </form>
-          </Card>
-        )}
+        {/* Main tabs */}
+        <div className="flex gap-1 border-b border-[var(--border)] overflow-x-auto">
+          {[
+            { id: 'tasks', label: `Tasks (${tasks.length})` },
+            { id: 'chores', label: `Chores (${chores.length})` },
+            { id: 'leaderboard', label: 'Leaderboard' },
+          ].map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              className={[
+                'px-3.5 py-2.5 text-sm font-semibold font-inter whitespace-nowrap transition-base border-b-2',
+                tab === t.id
+                  ? 'border-[var(--accent)] text-[var(--accent)]'
+                  : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text)]',
+              ].join(' ')}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
 
-        {/* ── Pending tasks ────────────────────────────────────────────── */}
-        <section aria-labelledby="pending-heading">
-          <SectionLabel id="pending-heading" className="mb-3">To do ({pending.length})</SectionLabel>
-          <Card noPadding>
-            {pending.length === 0 ? (
-              <EmptyState
-                icon={CheckSquare}
-                title="All clear!"
-                body="No pending tasks. Add one when you're ready."
-              />
+        {tab === 'tasks' && (
+          <div className="flex flex-col gap-4">
+            {/* Status filter chips */}
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { id: 'all', label: 'All' },
+                { id: 'todo', label: 'To do' },
+                { id: 'in_progress', label: 'In progress' },
+                { id: 'done', label: 'Done' },
+              ].map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setStatusFilter(f.id)}
+                  className={[
+                    'px-3 py-1.5 rounded-full text-xs font-semibold font-inter border transition-base',
+                    statusFilter === f.id
+                      ? 'border-[var(--accent)] bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] text-[var(--accent)]'
+                      : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)]',
+                  ].join(' ')}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            {tasks.length === 0 ? (
+              <Card>
+                <EmptyState
+                  icon={<CheckSquare className="w-7 h-7" />}
+                  title="No tasks found"
+                  description="Create a task or set up an auto-rotating chore."
+                />
+              </Card>
             ) : (
-              <ul className="divide-y divide-[var(--border)]">
-                {pending.map((task) => (
-                  <TaskRow key={task._id} task={task} onToggle={handleToggle} />
-                ))}
-              </ul>
+              <div className="flex flex-col gap-3">
+                {tasks.map((task) => {
+                  const isDone = task.status === 'done';
+                  const assignees = task.assignees?.length > 0
+                    ? task.assignees
+                    : (task.assignedTo ? [task.assignedTo] : []);
+                  const assignedToOther = assignees.some((a) => String(a._id || a) !== String(user?._id));
+                  const dueMs = task.dueAt ? new Date(task.dueAt).getTime() : null;
+                  const isOverdue = Boolean(!isDone && dueMs && dueMs < nowTs);
+                  const isDueSoonOrOverdue = Boolean(!isDone && dueMs && (dueMs - nowTs <= leadHours * 3600_000));
+                  const subDone = (task.subtasks || []).filter((s) => s.done).length;
+                  const subTotal = (task.subtasks || []).length;
+
+                  return (
+                    <Card key={task._id} className={isDone ? 'opacity-75' : ''}>
+                      <div className="flex items-start gap-3">
+                        <input
+                          type="checkbox"
+                          checked={isDone}
+                          disabled={isGuest}
+                          aria-label={`Mark "${task.title}" ${isDone ? 'to do' : 'done'}`}
+                          onChange={() => handleToggleDone(task)}
+                          className="mt-1 w-5 h-5 accent-[var(--accent)] shrink-0 cursor-pointer"
+                        />
+
+                        <div
+                          className="flex-1 min-w-0 cursor-pointer"
+                          onClick={() => setActiveTask(task)}
+                        >
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className={`text-sm font-semibold font-inter text-[var(--text)] ${isDone ? 'line-through' : ''}`}>
+                              {task.title}
+                            </span>
+                            <Badge variant={STATUS_BADGE[task.status] || 'neutral'}>
+                              {task.status.replace('_', ' ')}
+                            </Badge>
+                            <Badge variant={PRIO_BADGE[task.priority] || 'neutral'}>
+                              {task.priority}
+                            </Badge>
+                            {isOverdue && <Badge variant="danger">Overdue</Badge>}
+                            {task.requirePhotoProof && (
+                              <Badge variant="neutral">
+                                <Camera className="w-3 h-3 mr-1" aria-hidden="true" />
+                                Proof
+                              </Badge>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-3 mt-1.5 text-xs text-[var(--text-muted)] font-inter">
+                            {task.dueAt && (
+                              <span className="inline-flex items-center gap-1 font-space-mono">
+                                <Clock className="w-3 h-3" aria-hidden="true" />
+                                {new Date(task.dueAt).toLocaleDateString()}
+                              </span>
+                            )}
+                            {subTotal > 0 && (
+                              <span className="font-space-mono">
+                                {subDone}/{subTotal} subtasks
+                              </span>
+                            )}
+                            {(task.labels || []).map((lbl) => (
+                              <Badge key={lbl} variant="accent">{lbl}</Badge>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <div className="flex -space-x-1.5">
+                            {assignees.slice(0, 3).map((a) => (
+                              <Avatar key={a._id || a} name={a.name || 'M'} size="sm" />
+                            ))}
+                          </div>
+                          {!isGuest && assignedToOther && isDueSoonOrOverdue && (
+                            <IconButton
+                              label={`Nudge assignees on ${task.title}`}
+                              variant="subtle"
+                              size="sm"
+                              onClick={() => handleNudge(task._id)}
+                            >
+                              <BellRing className="w-3.5 h-3.5" />
+                            </IconButton>
+                          )}
+                          {!isGuest && (
+                            <IconButton
+                              label={`Delete ${task.title}`}
+                              variant="danger"
+                              size="sm"
+                              onClick={() => handleDeleteTask(task._id)}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </IconButton>
+                          )}
+                        </div>
+                      </div>
+                    </Card>
+                  );
+                })}
+
+                {hasMore && (
+                  <div className="flex justify-center pt-2">
+                    <Button variant="secondary" size="sm" onClick={loadMore}>Load more</Button>
+                  </div>
+                )}
+              </div>
             )}
-          </Card>
-        </section>
-
-        {/* ── Done tasks ───────────────────────────────────────────────── */}
-        {done.length > 0 && (
-          <section aria-labelledby="done-heading">
-            <SectionLabel id="done-heading" className="mb-3">Done ({done.length})</SectionLabel>
-            <Card noPadding>
-              <ul className="divide-y divide-[var(--border)]">
-                {done.map((task) => (
-                  <TaskRow key={task._id} task={task} onToggle={handleToggle} done />
-                ))}
-              </ul>
-            </Card>
-          </section>
-        )}
-
-        {/* ── Standing chores ──────────────────────────────────────────── */}
-        <section aria-labelledby="chores-heading">
-          <div className="flex items-center justify-between mb-3">
-            <SectionLabel id="chores-heading">House Rules</SectionLabel>
-            <Button variant={showChoreForm ? 'ghost' : 'primary'} size="sm" onClick={() => setShowChoreForm((v) => !v)}>
-              {showChoreForm ? 'Cancel' : <><Plus className="w-4 h-4" /> Add Rule</>}
-            </Button>
           </div>
+        )}
 
-          {showChoreForm && (
-            <Card className="mb-4">
-              <form onSubmit={handleAddStandingChore} className="flex flex-col gap-4" noValidate>
-                <Input
-                  label="Chore"
-                  type="text"
-                  placeholder="e.g. Take out the trash"
-                  value={standingForm.title}
-                  onChange={(e) => setStandingForm({ ...standingForm, title: e.target.value })}
-                  required
-                />
-                <Input
-                  label="Frequency"
-                  type="text"
-                  placeholder="e.g. Every Tuesday"
-                  value={standingForm.frequency}
-                  onChange={(e) => setStandingForm({ ...standingForm, frequency: e.target.value })}
-                  required
-                />
-                <div className="flex justify-end gap-2">
-                  <Button type="button" variant="ghost" size="sm" onClick={() => setShowChoreForm(false)}>Cancel</Button>
-                  <Button type="submit" variant="primary" size="sm">Save</Button>
-                </div>
-              </form>
-            </Card>
-          )}
+        {tab === 'chores' && (
+          <ChoresSection
+            houseId={houseId}
+            chores={chores}
+            members={membersData.members || []}
+            canManage={!isGuest}
+            onChanged={loadAll}
+          />
+        )}
 
-          <Card noPadding>
-            {!house.standingChores?.length ? (
-              <EmptyState title="No house rules yet" body="Add standing chores to keep everyone on the same page." />
-            ) : (
-              <>
-                <div className="grid grid-cols-[1fr_auto_auto] px-4 py-2 border-b border-[var(--border)] text-xs font-semibold text-[var(--text-muted)] font-inter uppercase tracking-wider">
-                  <span>Chore</span>
-                  <span className="pr-10">Frequency</span>
-                  <span />
-                </div>
-                <ul className="divide-y divide-[var(--border)]">
-                  {house.standingChores.map((c) => (
-                    <li key={c._id} className="grid grid-cols-[1fr_auto_auto] items-center px-4 py-3 hover:bg-[var(--surface-subtle)] transition-base gap-3">
-                      <span className="text-sm font-semibold text-[var(--text)] font-inter">{c.title}</span>
-                      <span className="text-sm text-[var(--text-muted)] font-inter">{c.frequency}</span>
-                      <IconButton
-                        label={`Delete ${c.title}`}
-                        variant="danger"
-                        size="sm"
-                        onClick={() => handleDeleteStandingChore(c._id)}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </IconButton>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </Card>
-        </section>
-
+        {tab === 'leaderboard' && (
+          <LeaderboardSection leaderboard={leaderboard} />
+        )}
       </div>
-    </PageContainer>
-  );
-};
 
-/* ─── TaskRow sub-component ─────────────────────────────────────────────────── */
-const TaskRow = ({ task, onToggle, done = false }) => {
-  const { label, variant } = PRIORITY_META[task.priority] || PRIORITY_META.Medium;
-
-  return (
-    <li className={`flex items-center gap-3 px-4 py-3 transition-base ${done ? 'opacity-50' : 'hover:bg-[var(--surface-subtle)]'}`}>
-      <button
-        onClick={() => onToggle(task._id, task.status)}
-        aria-label={done ? `Mark "${task.title}" as pending` : `Mark "${task.title}" as done`}
-        className="shrink-0 text-[var(--text-muted)] hover:text-[var(--accent)] transition-base focus-visible:outline-2 focus-visible:outline-[var(--accent)] rounded"
-      >
-        {done
-          ? <CheckSquare className="w-5 h-5 text-[var(--success)]" />
-          : <Square      className="w-5 h-5" />}
-      </button>
-      <span className={`flex-1 text-sm font-inter text-[var(--text)] ${done ? 'line-through' : ''}`}>
-        {task.title}
-      </span>
-      {!done && <Badge variant={variant}>{label}</Badge>}
-      {task.assignedTo && (
-        <Avatar name={task.assignedTo.name} size="sm" aria-label={`Assigned to ${task.assignedTo.name}`} />
+      {showCreateModal && (
+        <TaskFormModal
+          houseId={houseId}
+          members={membersData.members || []}
+          houseLabels={taskLabels}
+          onSaved={loadAll}
+          onClose={() => setShowCreateModal(false)}
+        />
       )}
-    </li>
+
+      {activeTask && (
+        <TaskDetailModal
+          houseId={houseId}
+          task={activeTask}
+          canEdit={!isGuest}
+          onUpdated={() => loadAll()}
+          onClose={() => setActiveTask(null)}
+        />
+      )}
+    </PageContainer>
   );
 };
 
