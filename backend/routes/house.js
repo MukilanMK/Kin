@@ -4,6 +4,7 @@ import Task from '../models/Task.js';
 import Expense from '../models/Expense.js';
 import InventoryItem from '../models/InventoryItem.js';
 import authMiddleware from '../middleware/authMiddleware.js';
+import { isSupportedCurrency, DEFAULT_CURRENCY } from '../config/currencies.js';
 
 const router = express.Router();
 
@@ -30,15 +31,17 @@ router.get('/:id', authMiddleware, async (req, res) => {
 // Create house
 router.post('/', authMiddleware, async (req, res) => {
   try {
-    const { houseName, address } = req.body;
+    const { houseName, address, baseCurrency } = req.body;
     const uniqueCode = Math.random().toString(36).substring(2, 8).toUpperCase();
     
     const house = new House({ 
         houseName, 
         address, 
         uniqueCode,
+        baseCurrency: isSupportedCurrency(baseCurrency) ? String(baseCurrency).toUpperCase() : DEFAULT_CURRENCY,
         adminId: req.user._id,
-        members: [req.user._id] 
+        members: [req.user._id],
+        memberRoles: [{ userId: req.user._id, role: 'admin' }]
     });
     await house.save();
     

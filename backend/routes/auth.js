@@ -3,6 +3,7 @@ import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import authMiddleware from '../middleware/authMiddleware.js';
+import { isSupportedCurrency } from '../config/currencies.js';
 
 const router = express.Router();
 
@@ -28,15 +29,29 @@ router.post('/register', async (req, res) => {
 
 router.post('/login', async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const { email, password, preferredCurrency } = req.body;
     const user = await User.findOne({ email });
     if (!user) return res.status(400).json({ message: 'Invalid email or password' });
 
     const validPassword = await bcrypt.compare(password, user.passwordHash);
     if (!validPassword) return res.status(400).json({ message: 'Invalid email or password' });
 
+    if (preferredCurrency && isSupportedCurrency(preferredCurrency)) {
+      user.preferredCurrency = String(preferredCurrency).toUpperCase();
+      await user.save();
+    }
+
     const token = jwt.sign({ _id: user._id, role: user.role, houseId: user.houseId }, process.env.JWT_SECRET || 'fallback_secret');
-    res.json({ token, user: { _id: user._id, name: user.name, email: user.email, houseId: user.houseId } });
+    res.json({
+      token,
+      user: {
+        _id: user._id,
+        name: user.name,
+        email: user.email,
+        houseId: user.houseId,
+        preferredCurrency: user.preferredCurrency || 'INR',
+      },
+    });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }

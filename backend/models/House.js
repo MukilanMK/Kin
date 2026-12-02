@@ -6,7 +6,31 @@ const houseSchema = new mongoose.Schema({
   uniqueCode: { type: String, required: true, unique: true },
   adminId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   communityId: { type: mongoose.Schema.Types.ObjectId, ref: 'Community', default: null },
+  baseCurrency: { type: String, default: 'INR', uppercase: true, trim: true },
+  requireInviteApproval: { type: Boolean, default: false },
+  requireSettlementConfirmation: { type: Boolean, default: false },
+  expenseCategories: {
+    type: [String],
+    default: ['rent', 'groceries', 'utilities', 'maintenance', 'internet', 'other'],
+  },
+  taskLabels: {
+    type: [{
+      name: { type: String, required: true, trim: true, maxlength: 40 },
+      color: { type: String, default: 'accent', enum: ['accent', 'success', 'warning', 'danger', 'neutral'] },
+    }],
+    default: [
+      { name: 'cleaning', color: 'accent' },
+      { name: 'kitchen', color: 'warning' },
+      { name: 'errands', color: 'success' },
+      { name: 'repairs', color: 'danger' },
+    ],
+  },
+  taskReminderLeadHours: { type: Number, default: 24, min: 1, max: 168 },
   members: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+  memberRoles: [{
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    role: { type: String, enum: ['admin', 'member', 'guest'], default: 'member' },
+  }],
   pendingMembers: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
   tasks: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Task' }],
   expenses: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Expense' }],
