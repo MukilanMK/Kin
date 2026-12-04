@@ -75,20 +75,47 @@ describe('Phase 0 — Foundation', () => {
       expect(shares.reduce((a, b) => a + b, 0)).toBe(100);
     });
 
-    it('returns FX rates with fallback and saves currency on login + PATCH preference', async () => {
+    it('returns FX rates with fallback; register saves currency, login never changes it, PATCH updates it, unsupported code rejected', async () => {
       const ratesRes = await request(app).get('/api/currency/rates');
       expect(ratesRes.status).toBe(200);
       expect(ratesRes.body.rates.INR).toBeGreaterThan(0);
       expect(ratesRes.body.currencies.length).toBeGreaterThanOrEqual(12);
 
-      const { token, loginBody } = await createUserAndLogin({
-        name: 'Asha',
-        username: 'asha1',
-        email: 'asha@example.com',
-        preferredCurrency: 'USD',
+      // 1. Register with USD — stored on the user
+      const passwordHash = await bcrypt.hash('password123', 10);
+      await User.create({
+        name: 'Asha', username: 'asha1', email: 'asha@example.com',
+        passwordHash, dob: new Date('1998-05-10'), age: 27, gender: 'Other',
       });
-      expect(loginBody.user.preferredCurrency).toBe('USD');
+      const regRes = await request(app)
+        .post('/api/auth/register')
+        .send({
+          name: 'Asha2', username: 'asha2', email: 'asha2@example.com',
+          password: 'password123', dob: '1998-05-10', age: 27, gender: 'Other',
+          preferredCurrency: 'USD',
+        });
+      expect(regRes.status).toBe(201);
 
+      // Login and confirm USD is returned
+      const loginRes = await request(app)
+        .post('/api/auth/login')
+        .send({ email: 'asha2@example.com', password: 'password123' });
+      expect(loginRes.status).toBe(200);
+      expect(loginRes.body.user.preferredCurrency).toBe('USD');
+      const token = loginRes.body.token;
+
+      // 2. Login with preferredCurrency in the body does NOT change stored currency
+      const loginWithCurrency = await request(app)
+        .post('/api/auth/login')
+        .send({ email: 'asha2@example.com', password: 'password123', preferredCurrency: 'JPY' });
+      expect(loginWithCurrency.status).toBe(200);
+      // Still USD — login body currency is ignored
+      expect(loginWithCurrency.body.user.preferredCurrency).toBe('USD');
+      // Verify DB was not mutated
+      const dbUser = await User.findOne({ email: 'asha2@example.com' });
+      expect(dbUser.preferredCurrency).toBe('USD');
+
+      // 3. PATCH /api/currency/preference changes it correctly
       const patchRes = await request(app)
         .patch('/api/currency/preference')
         .set('Authorization', `Bearer ${token}`)
@@ -96,11 +123,26 @@ describe('Phase 0 — Foundation', () => {
       expect(patchRes.status).toBe(200);
       expect(patchRes.body.preferredCurrency).toBe('JPY');
 
+      // 4. Unsupported code is rejected by PATCH
       const badRes = await request(app)
         .patch('/api/currency/preference')
         .set('Authorization', `Bearer ${token}`)
         .send({ preferredCurrency: 'ZZZ' });
       expect(badRes.status).toBe(400);
+
+      // 5. Register with unsupported code falls back to INR
+      const regFallback = await request(app)
+        .post('/api/auth/register')
+        .send({
+          name: 'Fallback', username: 'fallback1', email: 'fallback@example.com',
+          password: 'password123', dob: '1998-05-10', age: 27, gender: 'Other',
+          preferredCurrency: 'XXX',
+        });
+      expect(regFallback.status).toBe(201);
+      const fallbackLogin = await request(app)
+        .post('/api/auth/login')
+        .send({ email: 'fallback@example.com', password: 'password123' });
+      expect(fallbackLogin.body.user.preferredCurrency).toBe('INR');
     });
 
     it('runs migrateCurrency idempotently', async () => {

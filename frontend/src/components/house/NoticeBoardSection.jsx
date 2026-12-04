@@ -8,7 +8,7 @@ import CommentThread from '../CommentThread';
 import ReactionBar from '../ReactionBar';
 import ReceiptViewerModal from '../ledger/ReceiptViewerModal';
 
-const NoticeBoardSection = ({ houseId, myRole = 'member', currentUserId }) => {
+const NoticeBoardSection = ({ houseId, myRole = 'member', currentUserId, pinnedOnly = false }) => {
   const toast = useToast();
   const [notices, setNotices] = useState([]);
   const [showAdd, setShowAdd] = useState(false);
@@ -101,18 +101,20 @@ const NoticeBoardSection = ({ houseId, myRole = 'member', currentUserId }) => {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-[var(--text-muted)] font-inter">
-          Pin reminders, house rules, or notes on the board.
-        </p>
-        {!isGuest && (
-          <Button variant={showAdd ? 'ghost' : 'primary'} size="sm" onClick={() => setShowAdd((v) => !v)}>
-            {showAdd ? 'Cancel' : <><Plus className="w-4 h-4" aria-hidden="true" /> Post Notice</>}
-          </Button>
-        )}
-      </div>
+      {!pinnedOnly && (
+        <div className="flex items-center justify-between">
+          <p className="text-sm text-[var(--text-muted)] font-inter">
+            Pin reminders, house rules, or notes on the board.
+          </p>
+          {!isGuest && (
+            <Button variant={showAdd ? 'ghost' : 'primary'} size="sm" onClick={() => setShowAdd((v) => !v)}>
+              {showAdd ? 'Cancel' : <><Plus className="w-4 h-4" aria-hidden="true" /> Post Notice</>}
+            </Button>
+          )}
+        </div>
+      )}
 
-      {showAdd && (
+      {!pinnedOnly && showAdd && (
         <Card>
           <form onSubmit={handleCreate} className="flex flex-col gap-3" noValidate>
             {error && <FormMessage kind="error">{error}</FormMessage>}
@@ -146,7 +148,29 @@ const NoticeBoardSection = ({ houseId, myRole = 'member', currentUserId }) => {
         </Card>
       )}
 
-      {notices.length === 0 ? (
+      {/* When pinnedOnly, show just pinned notices as a compact strip */}
+      {pinnedOnly ? (
+        (() => {
+          const pinned = notices.filter((n) => n.pinned);
+          if (pinned.length === 0) return null;
+          return (
+            <div className="flex flex-col gap-2">
+              <p className="text-xs font-semibold uppercase tracking-widest text-[var(--text-muted)] font-inter">Pinned Notices</p>
+              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {pinned.map((n, idx) => (
+                  <div
+                    key={n._id}
+                    className={['sticky-note flex flex-col gap-1', idx % 2 === 0 ? 'sticky-note-tilt-l' : 'sticky-note-tilt-r'].join(' ')}
+                  >
+                    <p className="font-caveat text-lg font-bold text-[#3A3010]">{n.title}</p>
+                    <p className="font-caveat text-base text-[#3A3010]">{n.body}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })()
+      ) : notices.length === 0 ? (
         <Card>
           <EmptyState title="Notice board is empty" description="Post a sticky note for everyone in the house." />
         </Card>

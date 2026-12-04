@@ -31,6 +31,7 @@ const SettleUpSection = ({
     members = [],
     netBalances = {},
     simplifiedDebts = [],
+    pendingPayments = [],
     settlements = [],
   } = balancesData;
 
@@ -172,6 +173,43 @@ const SettleUpSection = ({
           )}
         </Card>
       </div>
+
+      {pendingPayments.length > 0 && (
+        <section aria-labelledby="pending-payments-heading">
+          <SectionLabel id="pending-payments-heading" className="mb-3">Pending Payments</SectionLabel>
+          <Card noPadding>
+            <div className="px-4 py-3 border-b border-[var(--border)] bg-[color-mix(in_srgb,var(--warning)_8%,transparent)]">
+              <p className="text-xs font-inter text-[var(--text-muted)]">
+                These expenses are partially paid and excluded from balances until they are fully settled.
+              </p>
+            </div>
+            <ul className="divide-y divide-[var(--border)]">
+              {pendingPayments.map((pp) => (
+                <li key={pp.expenseId} className="flex items-start justify-between gap-3 px-4 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-[var(--text)] font-inter">{pp.title}</p>
+                    <div className="flex items-center gap-2 mt-1.5">
+                      <div className="flex-1 h-1.5 rounded-full bg-[var(--surface-subtle)] overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-[var(--warning)] transition-all"
+                          style={{ width: `${Math.min(100, Math.round((pp.paidMinor / pp.totalMinor) * 100))}%` }}
+                        />
+                      </div>
+                      <span className="text-xs font-space-mono text-[var(--text-muted)] shrink-0">
+                        {Math.round((pp.paidMinor / pp.totalMinor) * 100)}%
+                      </span>
+                    </div>
+                    <p className="text-xs text-[var(--text-muted)] font-space-mono mt-1">
+                      {formatMinor(pp.paidMinor, baseCurrency)} paid · {formatMinor(pp.remainingMinor, baseCurrency)} remaining
+                    </p>
+                  </div>
+                  <Badge variant="warning">Partial</Badge>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </section>
+      )}
 
       {/* Settlement History */}
       {settlements.length > 0 && (

@@ -187,7 +187,9 @@ router.put('/:id/pantry/:itemId/use', authMiddleware, async (req, res) => {
     res.status(500).json({ message: err.message });
   }
 });
-// Grocery List
+// TODO (security job): The grocery routes below are superseded by the new
+// /api/houses/:houseId/grocery-lists routes (Change 4). Remove these after
+// confirming all clients have migrated. They have no authorization checks.
 router.post('/:id/grocery', authMiddleware, async (req, res) => {
   try {
     const { name, quantity } = req.body;

@@ -30,6 +30,7 @@ const transferBodySchema = z.object({
 
 const settingsBodySchema = z.object({
   requireInviteApproval: z.boolean().optional(),
+  defaultSplitType: z.enum(['equal', 'none']).optional(),
   baseCurrency: z
     .string()
     .trim()
@@ -87,6 +88,7 @@ router.get(
       adminId: house.adminId,
       myRole: req.houseRole,
       requireInviteApproval: Boolean(house.requireInviteApproval),
+      defaultSplitType: house.defaultSplitType || 'equal',
       baseCurrency: house.baseCurrency || 'INR',
       members,
       permissionMatrix: PERMISSION_MATRIX,
@@ -262,7 +264,7 @@ router.patch(
   requireHouseAdmin('houseId'),
   validate({ body: settingsBodySchema }),
   asyncHandler(async (req, res) => {
-    const { requireInviteApproval, baseCurrency } = req.validatedBody;
+    const { requireInviteApproval, baseCurrency, defaultSplitType } = req.validatedBody;
     const house = req.house;
 
     if (typeof requireInviteApproval === 'boolean') {
@@ -271,10 +273,14 @@ router.patch(
     if (baseCurrency) {
       house.baseCurrency = baseCurrency;
     }
+    if (defaultSplitType) {
+      house.defaultSplitType = defaultSplitType;
+    }
     await house.save();
 
     return res.json({
       requireInviteApproval: Boolean(house.requireInviteApproval),
+      defaultSplitType: house.defaultSplitType || 'equal',
       baseCurrency: house.baseCurrency,
     });
   })

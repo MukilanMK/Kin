@@ -3,6 +3,7 @@ import { z } from 'zod';
 import authMiddleware from '../middleware/authMiddleware.js';
 import { requireHouseMember, requirePermission } from '../middleware/houseAccess.js';
 import { validate, objectIdSchema } from '../middleware/validate.js';
+import { ensureCategoryExists } from './categories.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { CURRENCY_CODES } from '../config/currencies.js';
 import { convertMinor, fromMinor, getRateBetween, toMinor } from '../utils/money.js';
@@ -33,7 +34,7 @@ const createBillSchema = z.object({
   frequency: z.enum(['weekly', 'monthly', 'yearly', 'custom']).optional().default('monthly'),
   intervalDays: z.number().int().min(1).max(365).optional().default(30),
   nextDueDate: z.string().refine((v) => !Number.isNaN(new Date(v).getTime()), 'Invalid due date'),
-  splitType: z.enum(['equal', 'percentage', 'custom', 'shares']).optional().default('equal'),
+  splitType: z.enum(['equal', 'percentage', 'custom', 'shares', 'none']).optional().default('equal'),
   participants: z.array(objectIdSchema).optional().default([]),
   payerRotation: z.array(objectIdSchema).optional().default([]),
 });
@@ -94,6 +95,9 @@ router.post(
     const amountMinor = body.isVariable
       ? 0
       : (body.amountMinor !== undefined ? body.amountMinor : toMinor(body.amount || 0, currency));
+
+    // Auto-register new category if not in house list
+    await ensureCategoryExists(house, body.category);
 
     const dueDate = new Date(body.nextDueDate);
     const bill = await RecurringBill.create({

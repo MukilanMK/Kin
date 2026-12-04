@@ -278,7 +278,7 @@ router.get(
       status: 'confirmed',
     }));
 
-    const netBalances = computeNetBalances({
+    const { netBalances, pendingPayments: _pp } = computeNetBalances({
       memberIds: houseIds,
       expenses: mappedExpenses,
       settlements: mappedSettlements,

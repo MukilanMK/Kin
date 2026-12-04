@@ -86,7 +86,7 @@ router.get(
         .lean(),
     ]);
 
-    const netBalances = computeNetBalances({
+    const { netBalances, pendingPayments } = computeNetBalances({
       memberIds,
       expenses,
       settlements,
@@ -101,6 +101,7 @@ router.get(
       members: house.members || [],
       netBalances,
       simplifiedDebts,
+      pendingPayments: pendingPayments || [],
       settlements,
     });
   })

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useContext, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   CheckSquare, IndianRupee, Receipt, Calendar,
-  AlertTriangle, Activity as ActivityIcon, CalendarOff,
+  Activity as ActivityIcon, CalendarOff,
 } from 'lucide-react';
 import { AuthContext } from '../context/AuthContext';
 import { useCurrency } from '../context/CurrencyContext';
@@ -75,11 +75,10 @@ const Home = () => {
     );
   }
 
-  const { house, myRole, needsMeToday, awayMembers, pinnedNotices, recentActivity, alerts } = dashboard;
+  const { house, myRole, needsMeToday, awayMembers, pinnedNotices, recentActivity } = dashboard;
   const baseCurrency = house.baseCurrency || 'INR';
   const isAdmin = myRole === 'admin' || String(user?._id) === String(house.adminId);
   const { myTasks, myNetMinor, myTransfers, billsDueSoon, eventsToday } = needsMeToday;
-  const hasAlerts = alerts.expiringWarranties.length > 0 || alerts.dueServices.length > 0;
 
   return (
     <PageContainer>
@@ -208,7 +207,7 @@ const Home = () => {
                   <Calendar className="w-4 h-4 text-[var(--accent)]" aria-hidden="true" />
                   <h2 className="text-sm font-semibold text-[var(--text)] font-inter">Events Today</h2>
                 </div>
-                <Button variant="ghost" size="sm" onClick={() => navigate('/house')} className="!min-h-[32px] text-xs">
+                <Button variant="ghost" size="sm" onClick={() => navigate('/house#plan')} className="!min-h-[32px] text-xs">
                   Calendar
                 </Button>
               </div>
@@ -268,35 +267,6 @@ const Home = () => {
           </section>
         )}
 
-        {/* Warranty & Service Alerts */}
-        {hasAlerts && (
-          <section aria-labelledby="alerts-heading">
-            <SectionLabel id="alerts-heading" className="mb-3">Warranty & Service Alerts</SectionLabel>
-            <Card>
-              <div className="divide-y divide-[var(--border)]">
-                {alerts.expiringWarranties.map((a) => (
-                  <div key={a._id} className="flex items-center justify-between py-2 gap-2">
-                    <div className="flex items-center gap-2">
-                      <AlertTriangle className="w-4 h-4 text-[var(--warning)] shrink-0" aria-hidden="true" />
-                      <span className="text-sm font-medium text-[var(--text)] font-inter">{a.name} warranty</span>
-                    </div>
-                    <Badge variant="warning">{new Date(a.warrantyExpiry).toLocaleDateString()}</Badge>
-                  </div>
-                ))}
-                {alerts.dueServices.map((s) => (
-                  <div key={s._id} className="flex items-center justify-between py-2 gap-2">
-                    <div className="flex items-center gap-2">
-                      <AlertTriangle className="w-4 h-4 text-[var(--danger)] shrink-0" aria-hidden="true" />
-                      <span className="text-sm font-medium text-[var(--text)] font-inter">{s.title}</span>
-                    </div>
-                    <Badge variant="danger">{new Date(s.nextDueDate).toLocaleDateString()}</Badge>
-                  </div>
-                ))}
-              </div>
-            </Card>
-          </section>
-        )}
-
         {/* House Members & Pending Requests */}
         <MembersSection house={house} onHouseRefresh={loadDashboard} />
 
@@ -327,8 +297,8 @@ const Home = () => {
         <section aria-labelledby="recent-activity-heading">
           <div className="flex items-center justify-between mb-3">
             <SectionLabel id="recent-activity-heading">Recent Activity</SectionLabel>
-            <Button variant="ghost" size="sm" onClick={() => navigate('/house')} className="!min-h-[32px] text-xs">
-              Open House Hub
+            <Button variant="ghost" size="sm" onClick={() => navigate('/house#activity')} className="!min-h-[32px] text-xs">
+              View all
             </Button>
           </div>
           <Card noPadding>

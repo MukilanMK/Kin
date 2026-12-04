@@ -3,7 +3,7 @@ import { refreshRates } from '../services/exchangeRateService.js';
 import { runBillCron } from '../services/billCronService.js';
 import { runChoreRotationCron, runTaskRemindersCron } from '../services/taskCronService.js';
 import { runCommunicationCron } from '../services/communicationCronService.js';
-import { runHouseMgmtCron } from '../services/houseMgmtCronService.js';
+// houseMgmtCronService removed in Change 3 (warranty/meters/documents features removed)
 
 const runningJobs = new Set();
 const scheduledTasks = [];
@@ -68,9 +68,7 @@ export function startCronRunner() {
 
   // Event soon & poll deadline reminders
   registerCronJob('reminder:communication', '0 * * * *', () => runCommunicationCron());
-
-  // Warranty expiry & recurring service reminders
-  registerCronJob('reminder:houseMgmt', '0 9 * * *', () => runHouseMgmtCron());
+  // reminder:houseMgmt removed in Change 3 (warranty/meters/documents features removed)
 
   // Reminder tick every 15 minutes (sub-jobs added in Phases 2–5)
   registerCronJob('reminders-tick', '*/15 * * * *', async () => {

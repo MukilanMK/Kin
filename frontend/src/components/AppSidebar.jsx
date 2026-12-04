@@ -1,6 +1,6 @@
 import React, { useContext, useEffect, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { Home, CheckSquare, IndianRupee, ShoppingBasket, MessageSquare, Globe, Sun, Moon } from 'lucide-react';
+import { Eye, IndianRupee, CheckSquare, Home, Globe, ShoppingBasket, Sun, Moon } from 'lucide-react';
 import { AuthContext } from '../context/AuthContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { Avatar, IconButton } from './ui/index.js';
@@ -8,12 +8,11 @@ import NotificationBell from './NotificationBell';
 import CurrencySelector from './CurrencySelector';
 
 const NAV_ITEMS = [
-  { label: 'Home',    path: '/',       icon: Home,          end: true },
-  { label: 'Money',   path: '/ledger', icon: IndianRupee },
-  { label: 'Tasks',   path: '/tasks',  icon: CheckSquare },
-  { label: 'House',   path: '/house',  icon: MessageSquare },
-  { label: 'Colony',  path: '/colony', icon: Globe },
-  { label: 'Pantry',  path: '/pantry', icon: ShoppingBasket },
+  { label: 'Glance', path: '/',       icon: Eye,          end: true },
+  { label: 'Money',  path: '/ledger', icon: IndianRupee             },
+  { label: 'Tasks',  path: '/tasks',  icon: CheckSquare             },
+  { label: 'House',  path: '/house',  icon: Home                    },
+  { label: 'Colony', path: '/colony', icon: Globe                   },
 ];
 
 /**
@@ -43,7 +42,7 @@ const AppSidebar = () => {
       <NavLink
         to="/"
         className="flex items-center gap-2 px-3 py-2 mb-4 no-underline"
-        aria-label="Kin home"
+        aria-label="Kin — go to Glance"
       >
         <span className="font-caveat text-3xl font-bold text-[var(--accent)] leading-none">
           kin

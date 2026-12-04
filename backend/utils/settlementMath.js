@@ -3,12 +3,17 @@ import { distributeMinor, toMinor } from './money.js';
 /**
  * Compute deterministic integer minor-unit splits for an expense.
  * Ensures splits always sum strictly to `totalMinor`.
+ * splitType 'none' returns an empty array (no debts generated).
  */
 export function computeExpenseSplits(totalMinor, splitType = 'equal', participants = []) {
   const total = Math.round(Number(totalMinor));
   if (!Number.isFinite(total) || total < 0) {
     throw new Error('Expense total must be a non-negative integer');
   }
+
+  // 'none' split: household expense — no debt rows generated
+  if (splitType === 'none') return [];
+
   if (!Array.isArray(participants) || participants.length === 0) {
     throw new Error('At least one participant is required');
   }
@@ -73,10 +78,21 @@ export function computeExpenseSplits(totalMinor, splitType = 'equal', participan
 
 /**
  * Compute per-member net balances (in house baseCurrency minor units).
- * Positive balance = others owe this member. Negative balance = this member owes others.
+ *
+ * Balance rules:
+ *   • splitType 'none' → skipped entirely (no credits, no debits)
+ *   • partially paid expense (paymentStatus 'partial') → skipped from balances;
+ *     returned in `pendingPayments` list instead
+ *   • fully paid split expense → each payer credited by payment.amountMinor
+ *     (converted to base via fxRate); each participant debited by their split share
+ *   • legacy expense (no payments array, paidBy set) → old single-payer logic
+ *
+ * Returns { netBalances, pendingPayments }
  */
 export function computeNetBalances({ memberIds = [], expenses = [], settlements = [], baseCurrency = 'INR' }) {
   const balances = new Map();
+  const pendingPayments = [];
+
   const ensure = (id) => {
     const str = String(id);
     if (!balances.has(str)) balances.set(str, 0);
@@ -87,15 +103,58 @@ export function computeNetBalances({ memberIds = [], expenses = [], settlements 
 
   for (const exp of expenses) {
     if (exp.deletedAt) continue;
+
+    // 'none' split → household expense; skip balances entirely
+    if (exp.splitType === 'none') continue;
+
     const total = Number.isFinite(exp.baseAmountMinor) && exp.baseAmountMinor !== null
       ? Math.round(exp.baseAmountMinor)
       : toMinor(exp.amount || 0, exp.currency || baseCurrency);
 
-    if (exp.paidBy) {
-      const payer = ensure(exp.paidBy._id || exp.paidBy);
-      balances.set(payer, balances.get(payer) + total);
+    // Determine payment status
+    const hasPaymentsArray = Array.isArray(exp.payments) && exp.payments.length > 0;
+
+    if (hasPaymentsArray) {
+      const paidMinor = exp.payments.reduce((s, p) => s + (p.amountMinor || 0), 0);
+      const isPartial = paidMinor < total;
+
+      if (isPartial) {
+        // Exclude from balances; surface in pending payments instead
+        pendingPayments.push({
+          expenseId: String(exp._id),
+          title: exp.title,
+          totalMinor: total,
+          paidMinor,
+          remainingMinor: total - paidMinor,
+          currency: exp.currency || baseCurrency,
+          date: exp.date,
+          participants: (exp.splits || []).map((s) => ({
+            userId: String(s.userId?._id || s.userId),
+            amountMinor: s.amountMinor,
+          })),
+        });
+        continue;
+      }
+
+      // Fully paid: credit each payer by what they paid (converted to base currency)
+      const rate = Number.isFinite(exp.fxRate) && exp.fxRate > 0 ? exp.fxRate : 1;
+      for (const payment of exp.payments) {
+        const payerId = ensure(payment.userId?._id || payment.userId);
+        // payment is stored in expense currency; convert to base
+        const creditMinor = exp.currency === baseCurrency
+          ? Math.round(payment.amountMinor)
+          : Math.round(payment.amountMinor * rate);
+        balances.set(payerId, balances.get(payerId) + creditMinor);
+      }
+    } else {
+      // Legacy path: single paidBy, no payments array
+      if (exp.paidBy) {
+        const payer = ensure(exp.paidBy._id || exp.paidBy);
+        balances.set(payer, balances.get(payer) + total);
+      }
     }
 
+    // Debit each participant by their split share
     const splits = Array.isArray(exp.splits) && exp.splits.length > 0
       ? exp.splits
       : (() => {
@@ -105,7 +164,7 @@ export function computeNetBalances({ memberIds = [], expenses = [], settlements 
       })();
 
     for (const s of splits) {
-      const uid = ensure(s.userId._id || s.userId);
+      const uid = ensure(s.userId?._id || s.userId);
       balances.set(uid, balances.get(uid) - Math.round(s.amountMinor || 0));
     }
   }
@@ -114,18 +173,21 @@ export function computeNetBalances({ memberIds = [], expenses = [], settlements 
     if (st.status && st.status !== 'confirmed') continue;
     const amount = Math.round(st.amountMinor || 0);
     if (amount <= 0) continue;
-    const payer = ensure(st.payerId._id || st.payerId);
-    const receiver = ensure(st.receiverId._id || st.receiverId);
+    const payer = ensure(st.payerId?._id || st.payerId);
+    const receiver = ensure(st.receiverId?._id || st.receiverId);
     balances.set(payer, balances.get(payer) + amount);
     balances.set(receiver, balances.get(receiver) - amount);
   }
 
-  return Object.fromEntries(balances.entries());
+  return {
+    netBalances: Object.fromEntries(balances.entries()),
+    pendingPayments,
+  };
 }
 
 /**
  * Greedy minimum-transfer debt simplification.
- * Input: { [userId]: netMinor }
+ * Input: { [userId]: netMinor }  (the netBalances object from computeNetBalances)
  * Output: [{ from, to, amountMinor }]
  */
 export function simplifyDebts(netBalances = {}) {

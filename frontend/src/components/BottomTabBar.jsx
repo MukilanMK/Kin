@@ -1,13 +1,13 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { Home, CheckSquare, IndianRupee, MessageSquare, Globe } from 'lucide-react';
+import { Eye, IndianRupee, CheckSquare, Home, Globe } from 'lucide-react';
 
 const TABS = [
-  { label: 'Home',   path: '/',       icon: Home,          end: true },
-  { label: 'Money',  path: '/ledger', icon: IndianRupee },
-  { label: 'Tasks',  path: '/tasks',  icon: CheckSquare },
-  { label: 'House',  path: '/house',  icon: MessageSquare },
-  { label: 'Colony', path: '/colony', icon: Globe },
+  { label: 'Glance', path: '/',       icon: Eye,          end: true  },
+  { label: 'Money',  path: '/ledger', icon: IndianRupee              },
+  { label: 'Tasks',  path: '/tasks',  icon: CheckSquare              },
+  { label: 'Home',  path: '/house',  icon: Home                     },
+  { label: 'Colony', path: '/colony', icon: Globe                    },
 ];
 
 /**

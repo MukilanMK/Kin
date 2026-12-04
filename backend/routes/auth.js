@@ -9,7 +9,7 @@ const router = express.Router();
 
 router.post('/register', async (req, res) => {
   try {
-    const { name, username, email, password, dob, age, gender } = req.body;
+    const { name, username, email, password, dob, age, gender, preferredCurrency } = req.body;
     let user = await User.findOne({ email });
     if (user) return res.status(400).json({ message: 'User already exists' });
     let existingUsername = await User.findOne({ username });
@@ -18,7 +18,12 @@ router.post('/register', async (req, res) => {
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(password, salt);
 
-    user = new User({ name, username, email, passwordHash, dob, age, gender });
+    // Accept preferredCurrency at sign-up only; validate and default to INR
+    const resolvedCurrency = (preferredCurrency && isSupportedCurrency(preferredCurrency))
+      ? String(preferredCurrency).toUpperCase()
+      : 'INR';
+
+    user = new User({ name, username, email, passwordHash, dob, age, gender, preferredCurrency: resolvedCurrency });
     await user.save();
 
     res.status(201).json({ message: 'User registered successfully' });
@@ -29,17 +34,14 @@ router.post('/register', async (req, res) => {
 
 router.post('/login', async (req, res) => {
   try {
-    const { email, password, preferredCurrency } = req.body;
+    const { email, password } = req.body;
+    // preferredCurrency is intentionally ignored at login — it is set at
+    // sign-up and changed in Settings (Profile). Never mutate it here.
     const user = await User.findOne({ email });
     if (!user) return res.status(400).json({ message: 'Invalid email or password' });
 
     const validPassword = await bcrypt.compare(password, user.passwordHash);
     if (!validPassword) return res.status(400).json({ message: 'Invalid email or password' });
-
-    if (preferredCurrency && isSupportedCurrency(preferredCurrency)) {
-      user.preferredCurrency = String(preferredCurrency).toUpperCase();
-      await user.save();
-    }
 
     const token = jwt.sign({ _id: user._id, role: user.role, houseId: user.houseId }, process.env.JWT_SECRET || 'fallback_secret');
     res.json({

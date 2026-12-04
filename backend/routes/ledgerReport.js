@@ -102,7 +102,7 @@ router.get(
     }
 
     const memberIds = (house.members || []).map((m) => String(m._id));
-    const netBalances = computeNetBalances({
+    const { netBalances, pendingPayments: _pp } = computeNetBalances({
       memberIds,
       expenses: allExpenses,
       settlements,
@@ -174,7 +174,7 @@ router.get(
     if (format === 'csv') {
       const lines = [
         `# Kin Expense Export - ${house.houseName} (Base Currency: ${baseCurrency})`,
-        ['Date', 'Title', 'Category', 'Paid By', `Amount (${baseCurrency})`, 'Original Currency', 'Original Amount'].join(','),
+        ['Date', 'Title', 'Category', 'Split Type', 'Paid By', 'Payers', `Amount (${baseCurrency})`, 'Original Currency', 'Original Amount'].join(','),
       ];
 
       for (const e of expenses) {
@@ -183,18 +183,23 @@ router.get(
           : toMinor(e.amount || 0, baseCurrency);
         const origCur = e.currency || baseCurrency;
         const origMin = Number.isFinite(e.amountMinor) && e.amountMinor !== null ? e.amountMinor : baseMin;
+        const payersStr = Array.isArray(e.payments) && e.payments.length > 0
+          ? e.payments.map((p) => p.userId?.name || 'Member').join('; ')
+          : (e.paidBy?.name || 'Unknown');
         lines.push([
           csvEscape(new Date(e.date || e.createdAt).toISOString().slice(0, 10)),
           csvEscape(e.title),
           csvEscape(e.category || 'other'),
+          csvEscape(e.splitType || 'equal'),
           csvEscape(e.paidBy?.name || 'Unknown'),
+          csvEscape(payersStr),
           csvEscape(fromMinor(baseMin, baseCurrency)),
           csvEscape(origCur),
           csvEscape(fromMinor(origMin, origCur)),
         ].join(','));
       }
 
-      lines.push(['', 'TOTAL', '', '', csvEscape(fromMinor(totalMinor, baseCurrency)), baseCurrency, ''].join(','));
+      lines.push(['', 'TOTAL', '', '', '', '', csvEscape(fromMinor(totalMinor, baseCurrency)), baseCurrency, ''].join(','));
 
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="kin-ledger-${house._id}.csv"`);

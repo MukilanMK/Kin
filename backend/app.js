@@ -23,12 +23,11 @@ import noticesRoutes from './routes/notices.js';
 import pollsRoutes from './routes/polls.js';
 import eventsRoutes from './routes/events.js';
 import chatRoutes from './routes/chat.js';
-import documentsRoutes from './routes/documents.js';
 import maintenanceRoutes from './routes/maintenance.js';
-import assetsRoutes from './routes/assets.js';
-import metersRoutes from './routes/meters.js';
 import communityFeaturesRoutes from './routes/communityFeatures.js';
 import communitySocialRoutes from './routes/communitySocial.js';
+import categoriesRoutes from './routes/categories.js';
+import groceryListsRoutes from './routes/groceryLists.js';
 import dashboardRoutes from './routes/dashboard.js';
 
 const app = express();
@@ -72,10 +71,9 @@ app.use('/api/houses/:houseId/events', eventsRoutes);
 app.use('/api/houses/:houseId/chat', chatRoutes);
 
 // Phase 5 routes
-app.use('/api/houses/:houseId/documents', documentsRoutes);
 app.use('/api/houses/:houseId/maintenance', maintenanceRoutes);
-app.use('/api/houses/:houseId/assets', assetsRoutes);
-app.use('/api/houses/:houseId/meters', metersRoutes);
+// TODO (security job): documents, assets, meters routes removed in Change 3.
+// Collections preserved; run scripts/cleanup-removed-collections.js to drop them.
 
 // Phase 6 routes (mounted under /api/community/:communityId/*; routes/colony.js stays unmounted)
 app.use('/api/community/:communityId', communityFeaturesRoutes);
@@ -83,6 +81,12 @@ app.use('/api/community/:communityId', communitySocialRoutes);
 
 // Phase 7 aggregated dashboard
 app.use('/api/houses/:houseId/dashboard', dashboardRoutes);
+
+// Categories (Change 2)
+app.use('/api/houses/:houseId/categories', categoriesRoutes);
+
+// Grocery lists (Change 4)
+app.use('/api/houses/:houseId/grocery-lists', groceryListsRoutes);
 
 // Central error handler for async routes
 app.use((err, _req, res, _next) => {

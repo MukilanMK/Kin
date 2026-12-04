@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useContext, useCallback } from 'react';
-import { Plus, Edit2, Trash2, Paperclip, MessageSquare } from 'lucide-react';
+import { Plus, Edit2, Trash2, Paperclip, MessageSquare, CalendarOff } from 'lucide-react';
 import api from '../api';
 import { AuthContext } from '../context/AuthContext';
 import { useCurrency } from '../context/CurrencyContext';
@@ -37,6 +37,7 @@ const Ledger = () => {
   const [budgetsData, setBudgetsData] = useState(null);
   const [summaryData, setSummaryData] = useState(null);
   const [reportMonth, setReportMonth] = useState(currentMonthStr);
+  const [isAway, setIsAway] = useState(false);
 
   // Modals
   const [showExpenseModal, setShowExpenseModal] = useState(false);
@@ -49,13 +50,14 @@ const Ledger = () => {
   const loadAll = useCallback(async () => {
     if (!houseId) return;
     try {
-      const [memRes, expRes, balRes, billRes, budRes, sumRes] = await Promise.all([
+      const [memRes, expRes, balRes, billRes, budRes, sumRes, awayRes] = await Promise.all([
         api.get(`/houses/${houseId}/members`),
         api.get(`/houses/${houseId}/expenses`, { params: { limit: 20 } }),
         api.get(`/houses/${houseId}/settlements/balances`),
         api.get(`/houses/${houseId}/bills`),
         api.get(`/houses/${houseId}/budgets`, { params: { month: reportMonth } }),
         api.get(`/houses/${houseId}/ledger/summary`, { params: { month: reportMonth } }),
+        api.get('/away'),
       ]);
       setMembersData(memRes.data);
       setExpenses(expRes.data.items || []);
@@ -65,6 +67,7 @@ const Ledger = () => {
       setBills(billRes.data.bills || []);
       setBudgetsData(budRes.data);
       setSummaryData(sumRes.data);
+      setIsAway(Boolean(awayRes.data?.isAway));
     } catch (err) {
       console.error(err);
     } finally {
@@ -118,13 +121,17 @@ const Ledger = () => {
   const baseCurrency = membersData.baseCurrency || 'INR';
   const myRole = membersData.myRole || 'member';
   const isGuest = myRole === 'guest';
+  const defaultSplitType = membersData.defaultSplitType || 'equal';
   const myNetMinor = balancesData?.netBalances?.[String(user?._id)] || 0;
   const categories = budgetsData?.expenseCategories || ['rent', 'groceries', 'utilities', 'maintenance', 'internet', 'other'];
 
+  // Away users can view but not make any money changes
+  const canWrite = !isGuest && !isAway;
+
   const canModifyExpense = (exp) => {
-    if (myRole === 'admin') return true;
+    if (myRole === 'admin' && !isAway) return true;
     const ownerId = String(exp.createdBy?._id || exp.createdBy || exp.paidBy?._id || exp.paidBy || '');
-    return ownerId === String(user?._id) && !isGuest;
+    return ownerId === String(user?._id) && canWrite;
   };
 
   return (
@@ -139,7 +146,7 @@ const Ledger = () => {
             </p>
           </div>
 
-          {!isGuest && (
+          {canWrite && (
             <Button
               variant="primary"
               size="sm"
@@ -149,6 +156,18 @@ const Ledger = () => {
             </Button>
           )}
         </div>
+
+        {/* Away banner */}
+        {isAway && (
+          <div className="flex items-center gap-2 px-4 py-3 rounded-[10px] border border-[var(--warning)] bg-[color-mix(in_srgb,var(--warning)_10%,transparent)]">
+            <CalendarOff className="w-4 h-4 text-[var(--warning)] shrink-0" aria-hidden="true" />
+            <p className="text-sm font-inter text-[var(--text)]">
+              You're currently <strong>away</strong> — viewing only. Go to{' '}
+              <a href="/profile" className="underline font-semibold text-[var(--accent)]">Profile → Presence</a>{' '}
+              to mark yourself as home.
+            </p>
+          </div>
+        )}
 
         {/* Top balance summary cards */}
         <div className="grid grid-cols-2 gap-4">
@@ -207,7 +226,7 @@ const Ledger = () => {
               houseId={houseId}
               balancesData={balancesData}
               currentUserId={user?._id}
-              canRecord={!isGuest}
+              canRecord={canWrite}
               onSettled={loadAll}
             />
 
@@ -223,6 +242,12 @@ const Ledger = () => {
                         const baseMin = exp.baseAmountMinor ?? toMinor(exp.amount || 0, baseCurrency);
                         const origMin = exp.amountMinor ?? baseMin;
                         const origCur = exp.currency || baseCurrency;
+                        // Compute payment status client-side from payments array
+                        const paidMinor = Array.isArray(exp.payments) && exp.payments.length > 0
+                          ? exp.payments.reduce((s, p) => s + (p.amountMinor || 0), 0)
+                          : baseMin; // legacy: treat as fully paid
+                        const isPartial = paidMinor < baseMin && paidMinor > 0;
+                        const remainingMinor = Math.max(0, baseMin - paidMinor);
                         return (
                           <li
                             key={exp._id}
@@ -234,7 +259,17 @@ const Ledger = () => {
                                   {exp.title}
                                 </span>
                                 <Badge variant="neutral">{exp.category || 'other'}</Badge>
-                                <Badge variant="accent">{exp.splitType || 'equal'}</Badge>
+                                {exp.splitType !== 'none' && (
+                                  <Badge variant="accent">{exp.splitType || 'equal'}</Badge>
+                                )}
+                                {exp.splitType === 'none' && (
+                                  <Badge variant="neutral">No split</Badge>
+                                )}
+                                {isPartial && (
+                                  <Badge variant="warning">
+                                    Partial · {formatMinor(remainingMinor, baseCurrency)} remaining
+                                  </Badge>
+                                )}
                               </div>
                               <p className="text-xs text-[var(--text-muted)] font-space-mono mt-1">
                                 {new Date(exp.date || exp.createdAt).toLocaleDateString()} · Paid by{' '}
@@ -321,7 +356,7 @@ const Ledger = () => {
             houseId={houseId}
             baseCurrency={baseCurrency}
             bills={bills}
-            canManage={!isGuest}
+            canManage={canWrite}
             onChanged={loadAll}
           />
         )}
@@ -333,7 +368,7 @@ const Ledger = () => {
             onMonthChange={setReportMonth}
             budgetsData={budgetsData}
             summaryData={summaryData}
-            canManage={!isGuest}
+            canManage={canWrite}
             onChanged={loadAll}
           />
         )}
@@ -346,6 +381,7 @@ const Ledger = () => {
           members={membersData.members || []}
           categories={categories}
           currentUserId={user?._id}
+          defaultSplitType={defaultSplitType}
           initialExpense={editingExpense}
           onSaved={loadAll}
           onClose={() => { setShowExpenseModal(false); setEditingExpense(null); }}

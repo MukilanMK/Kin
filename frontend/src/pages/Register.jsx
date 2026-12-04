@@ -2,12 +2,17 @@ import React, { useState, useContext } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import { Button, Input, Card, FormMessage } from '../components/ui/index.js';
+import CurrencySelector from '../components/CurrencySelector';
 
 const Register = () => {
   const [formData, setFormData] = useState({
     name: '', username: '', email: '', password: '', confirmPassword: '',
     dob: '', age: '', gender: 'Male',
   });
+  // Default to any previously chosen currency stored in localStorage, else INR
+  const [preferredCurrency, setPreferredCurrency] = useState(
+    () => localStorage.getItem('kin_currency') || 'INR'
+  );
   const [error, setError]     = useState('');
   const [loading, setLoading] = useState(false);
   const { register } = useContext(AuthContext);
@@ -36,6 +41,7 @@ const Register = () => {
       await register(
         formData.name, formData.username, formData.email,
         formData.password, formData.dob, formData.age, formData.gender,
+        preferredCurrency,
       );
       navigate(safeRedirect);
     } catch (err) {
@@ -71,7 +77,7 @@ const Register = () => {
               <Input label="Age" type="number" value={formData.age} readOnly helper="Auto-calculated" />
             </div>
 
-            {/* Gender select — matches existing field exactly */}
+            {/* Gender */}
             <div className="flex flex-col gap-1">
               <label htmlFor="gender" className="text-sm font-semibold text-[var(--text)] font-inter">
                 Gender
@@ -88,8 +94,17 @@ const Register = () => {
               </select>
             </div>
 
-            <Input label="Password"         type="password" autoComplete="new-password"     value={formData.password}        onChange={set('password')}        required />
-            <Input label="Confirm Password" type="password" autoComplete="new-password"     value={formData.confirmPassword} onChange={set('confirmPassword')} required />
+            {/* Display currency — chosen once at sign-up; changeable later in Profile */}
+            <CurrencySelector
+              label="Display currency"
+              value={preferredCurrency}
+              onChange={setPreferredCurrency}
+              id="register-currency"
+              helper="You can change this any time in your profile settings."
+            />
+
+            <Input label="Password"         type="password" autoComplete="new-password" value={formData.password}        onChange={set('password')}        required />
+            <Input label="Confirm Password" type="password" autoComplete="new-password" value={formData.confirmPassword} onChange={set('confirmPassword')} required />
 
             <Button type="submit" variant="primary" size="md" loading={loading} className="mt-2 w-full">
               Create account

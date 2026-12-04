@@ -25,7 +25,7 @@ const TopHeader = () => {
   return (
     <header className="md:hidden sticky top-0 z-30 flex items-center justify-between px-4 h-14 bg-[var(--surface)] border-b border-[var(--border)]">
       {/* Logo */}
-      <NavLink to="/" aria-label="Kin home" className="no-underline">
+      <NavLink to="/" aria-label="Kin — go to Glance" className="no-underline">
         <span className="font-caveat text-2xl font-bold text-[var(--accent)] leading-none">kin</span>
       </NavLink>
 

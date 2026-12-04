@@ -25,7 +25,7 @@ const recurringBillSchema = new mongoose.Schema({
   nextDueDate: { type: Date, required: true },
   splitType: {
     type: String,
-    enum: ['equal', 'percentage', 'custom', 'shares'],
+    enum: ['equal', 'percentage', 'custom', 'shares', 'none'],
     default: 'equal',
   },
   participants: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],

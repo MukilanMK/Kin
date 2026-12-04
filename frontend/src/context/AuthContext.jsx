@@ -16,21 +16,20 @@ export const AuthProvider = ({ children }) => {
     setLoading(false);
   }, []);
 
-  const login = async (email, password, preferredCurrency) => {
-    const payload = { email, password };
-    if (preferredCurrency) payload.preferredCurrency = preferredCurrency;
-    const response = await api.post('/auth/login', payload);
+  const login = async (email, password) => {
+    // Send only email and password — preferredCurrency is never sent at login.
+    const response = await api.post('/auth/login', { email, password });
     localStorage.setItem('token', response.data.token);
     localStorage.setItem('user', JSON.stringify(response.data.user));
-    if (response.data.user?.preferredCurrency) {
-      localStorage.setItem('kin_currency', response.data.user.preferredCurrency);
-    }
+    // Mirror the server-stored currency to localStorage so CurrencyContext picks it up.
+    const serverCurrency = response.data.user?.preferredCurrency || 'INR';
+    localStorage.setItem('kin_currency', serverCurrency);
     setUser(response.data.user);
   };
 
-  const register = async (name, username, email, password, dob, age, gender) => {
-    await api.post('/auth/register', { name, username, email, password, dob, age, gender });
-    // After register, auto login
+  const register = async (name, username, email, password, dob, age, gender, preferredCurrency) => {
+    await api.post('/auth/register', { name, username, email, password, dob, age, gender, preferredCurrency });
+    // Auto-login after registration; currency already saved on the user record.
     await login(email, password);
   };
 

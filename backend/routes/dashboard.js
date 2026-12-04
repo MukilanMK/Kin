@@ -111,7 +111,7 @@ router.get(
     const memberNameMap = new Map((house.members || []).map((m) => [String(m._id), m.name]));
 
     // Balances summary
-    const netBalances = computeNetBalances({ memberIds, expenses, settlements, baseCurrency });
+    const { netBalances, pendingPayments: _pendingPay } = computeNetBalances({ memberIds, expenses, settlements, baseCurrency });
     const simplifiedDebts = simplifyDebts(netBalances);
     const myNetMinor = netBalances[userId] || 0;
     const myTransfers = simplifiedDebts

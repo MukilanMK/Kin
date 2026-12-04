@@ -97,6 +97,58 @@ router.delete(
   })
 );
 
+// POST /api/away/toggle — one-tap "I'm Away" / "I'm Home"
+// Away  → adds an open-ended period: from = now, to = 1 year from now
+// Home  → removes all currently-active away periods for this user
+router.post(
+  '/away/toggle',
+  authMiddleware,
+  asyncHandler(async (req, res) => {
+    const user = await User.findById(req.user._id).select('name houseId awayPeriods');
+    if (!user) return res.status(404).json({ message: 'User not found' });
+
+    const now = new Date();
+    const active = getActiveAwayPeriod(user, now);
+
+    if (active) {
+      // Coming home — pull all periods that overlap with now
+      user.awayPeriods = user.awayPeriods.filter((p) => {
+        const from = new Date(p.from).getTime();
+        const to   = new Date(p.to).getTime();
+        return !(now.getTime() >= from && now.getTime() <= to);
+      });
+      await user.save();
+
+      if (user.houseId) {
+        await activityService.log(
+          user.houseId, user._id, 'member_home',
+          { entityType: 'user', entityId: user._id, label: user.name },
+          `${user.name} is back home`
+        );
+      }
+
+      return res.json({ isAway: false, awayPeriods: user.awayPeriods });
+    } else {
+      // Going away — open-ended period (1 year horizon)
+      const oneYearOut = new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000);
+      user.awayPeriods.push({ from: now, to: oneYearOut, note: 'Away (via toggle)' });
+      await user.save();
+
+      if (user.houseId) {
+        await activityService.log(
+          user.houseId, user._id, 'member_away',
+          { entityType: 'user', entityId: user._id, label: user.name },
+          `${user.name} is away`
+        );
+      }
+
+      const added = user.awayPeriods[user.awayPeriods.length - 1];
+      return res.json({ isAway: true, awayPeriods: user.awayPeriods, activePeriod: added });
+    }
+  })
+);
+
+
 // GET /api/houses/:houseId/away — list all members' away periods for house calendar
 router.get(
   '/houses/:houseId/away',

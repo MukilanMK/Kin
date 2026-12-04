@@ -24,6 +24,7 @@ export const PERMISSION_MATRIX = {
   'expense:create': ['admin', 'member'],
   'expense:edit_own': ['admin', 'member'],
   'expense:edit_any': ['admin'],
+  'expense:payment': ['admin', 'member'],
   'settlement:create': ['admin', 'member'],
   'bill:manage': ['admin', 'member'],
   'budget:manage': ['admin', 'member'],

@@ -61,16 +61,14 @@ const BudgetsAndReportsSection = ({
   const handleAddCategory = async (e) => {
     e.preventDefault();
     const clean = newCategory.trim().toLowerCase();
-    if (!clean || categories.includes(clean)) return;
+    if (!clean) return;
     try {
-      await api.patch(`/houses/${houseId}/budgets/categories`, {
-        categories: [...categories, clean],
-      });
+      await api.post(`/houses/${houseId}/categories`, { name: clean });
       setNewCategory('');
       toast.push(`Added category "${clean}"`, 'success');
       onChanged?.();
-    } catch {
-      toast.push('Could not update categories', 'error');
+    } catch (err) {
+      toast.push(err.response?.data?.message || 'Could not add category', 'error');
     }
   };
 

@@ -9,6 +9,9 @@ const houseSchema = new mongoose.Schema({
   baseCurrency: { type: String, default: 'INR', uppercase: true, trim: true },
   requireInviteApproval: { type: Boolean, default: false },
   requireSettlementConfirmation: { type: Boolean, default: false },
+  // 'none' means expenses default to "no split" (household spend, no debts).
+  // Existing houses keep 'equal' via the default value.
+  defaultSplitType: { type: String, enum: ['equal', 'none'], default: 'equal' },
   expenseCategories: {
     type: [String],
     default: ['rent', 'groceries', 'utilities', 'maintenance', 'internet', 'other'],
