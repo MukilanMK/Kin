@@ -3,6 +3,7 @@ import { UploadCloud, X, Paperclip, Plus, Trash2 } from 'lucide-react';
 import api from '../../api';
 import { useCurrency } from '../../context/CurrencyContext';
 import { getRateBetween, toMinor, fromMinor, convertMinor, formatMoney } from '../../utils/money';
+import { dedupeCategories } from '../../utils/categories';
 import CurrencySelector from '../CurrencySelector';
 import {
   Modal, Button, Input, Badge, FormMessage, IconButton, useToast,
@@ -32,14 +33,14 @@ const ExpenseFormModal = ({
   const isEdit = Boolean(initialExpense);
 
   // ── Dynamic categories from server ─────────────────────────────────────────
-  const [categories, setCategories] = useState(categoriesProp);
+  const [categories, setCategories] = useState(() => dedupeCategories(categoriesProp));
   const [customCatInput, setCustomCatInput] = useState('');
   const [showCustomInput, setShowCustomInput] = useState(false);
 
   useEffect(() => {
     if (!houseId) return;
     api.get(`/houses/${houseId}/categories`)
-      .then((res) => { if (res.data?.categories?.length) setCategories(res.data.categories); })
+      .then((res) => { if (res.data?.categories?.length) setCategories(dedupeCategories(res.data.categories)); })
       .catch(() => {}); // fall back to prop
   }, [houseId]);
 
@@ -326,9 +327,9 @@ const ExpenseFormModal = ({
             </label>
             <select
               id="exp-cat"
-              value={showCustomInput ? '__other__' : category}
+              value={showCustomInput ? '__new__' : category}
               onChange={(e) => {
-                if (e.target.value === '__other__') {
+                if (e.target.value === '__new__') {
                   setShowCustomInput(true);
                   setCustomCatInput('');
                 } else {
@@ -338,10 +339,10 @@ const ExpenseFormModal = ({
               }}
               className="min-h-[44px] rounded-[8px] border border-[var(--border)] px-3 py-2 text-sm font-inter bg-[var(--surface)] text-[var(--text)] capitalize"
             >
-              {categories.map((cat) => (
-                <option key={cat} value={cat}>{cat}</option>
+              {dedupeCategories(categories).map((cat) => (
+                <option key={cat} value={cat}>{cat === 'other' ? 'Other' : cat}</option>
               ))}
-              <option value="__other__">Other…</option>
+              <option value="__new__" className="font-semibold text-[var(--accent)]">+ New category</option>
             </select>
             {showCustomInput && (
               <input

@@ -1,6 +1,7 @@
-import React, { useState, useContext } from 'react';
+import React, { useState, useContext, useEffect } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
+import { clearSessionStorage } from '../api';
 import { Button, Input, Card, FormMessage } from '../components/ui/index.js';
 
 const Login = () => {
@@ -8,11 +9,17 @@ const Login = () => {
   const [password, setPassword] = useState('');
   const [error, setError]       = useState('');
   const [loading, setLoading]   = useState(false);
-  const { login } = useContext(AuthContext);
+  const { login, setUser } = useContext(AuthContext);
   const navigate  = useNavigate();
   const [searchParams] = useSearchParams();
   const rawRedirect = searchParams.get('redirect') || '';
   const safeRedirect = rawRedirect.startsWith('/join/') ? rawRedirect : '/';
+  const expired = searchParams.get('expired') === '1';
+
+  useEffect(() => {
+    clearSessionStorage();
+    setUser(null);
+  }, [setUser]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -42,6 +49,11 @@ const Login = () => {
             Welcome back
           </h1>
 
+          {expired && !error && (
+            <FormMessage kind="warning" className="mb-4">
+              Your session expired. Please log in again.
+            </FormMessage>
+          )}
           {error && <FormMessage kind="error" className="mb-4">{error}</FormMessage>}
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>

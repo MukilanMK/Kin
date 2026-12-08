@@ -6,6 +6,11 @@ import { startCronRunner } from './cron/runner.js';
 
 dotenv.config();
 
+if (!process.env.JWT_SECRET) {
+  console.error('FATAL: JWT_SECRET environment variable is required.');
+  process.exit(1);
+}
+
 // Fake DB connection for prototype or real connection if MONGO_URI is present
 if (process.env.MONGO_URI) {
   mongoose.connect(process.env.MONGO_URI)

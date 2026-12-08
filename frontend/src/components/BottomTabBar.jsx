@@ -6,7 +6,7 @@ const TABS = [
   { label: 'Glance', path: '/',       icon: Eye,          end: true  },
   { label: 'Money',  path: '/ledger', icon: IndianRupee              },
   { label: 'Tasks',  path: '/tasks',  icon: CheckSquare              },
-  { label: 'Home',  path: '/house',  icon: Home                     },
+  { label: 'House',  path: '/house',  icon: Home                     },
   { label: 'Colony', path: '/colony', icon: Globe                    },
 ];
 

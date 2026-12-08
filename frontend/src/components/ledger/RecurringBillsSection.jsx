@@ -3,6 +3,7 @@ import { Plus, Trash2, CheckCircle2 } from 'lucide-react';
 import api from '../../api';
 import { useCurrency } from '../../context/CurrencyContext';
 import { fromMinor, toMinor } from '../../utils/money';
+import { dedupeCategories, DEFAULT_CATEGORIES } from '../../utils/categories';
 import {
   Card, SectionLabel, Button, Input, Badge, IconButton, Modal, EmptyState, FormMessage, useToast,
 } from '../ui/index.js';
@@ -11,6 +12,7 @@ const RecurringBillsSection = ({
   houseId,
   baseCurrency = 'INR',
   bills = [],
+  categories: categoriesProp = DEFAULT_CATEGORIES,
   canManage = true,
   onChanged,
 }) => {
@@ -22,9 +24,14 @@ const RecurringBillsSection = ({
   const [amountMajor, setAmountMajor] = useState('');
   const [isVariable, setIsVariable] = useState(false);
   const [frequency, setFrequency] = useState('monthly');
+  const [category, setCategory] = useState('utilities');
+  const [showCustomCat, setShowCustomCat] = useState(false);
+  const [customCatInput, setCustomCatInput] = useState('');
   const [nextDueDate, setNextDueDate] = useState(new Date().toISOString().slice(0, 10));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+
+  const dedupedCats = dedupeCategories(categoriesProp);
 
   // Pay modal state
   const [payTarget, setPayTarget] = useState(null); // { bill, instance }
@@ -35,12 +42,16 @@ const RecurringBillsSection = ({
     e.preventDefault();
     setError('');
     setSaving(true);
+    const finalCategory = (showCustomCat && customCatInput.trim())
+      ? customCatInput.trim().toLowerCase()
+      : category;
     try {
       await api.post(`/houses/${houseId}/bills`, {
         name: name.trim(),
         isVariable,
         amountMinor: isVariable ? 0 : toMinor(Number(amountMajor || 0), baseCurrency),
         currency: baseCurrency,
+        category: finalCategory,
         frequency,
         nextDueDate,
       });
@@ -48,6 +59,9 @@ const RecurringBillsSection = ({
       setShowAdd(false);
       setName('');
       setAmountMajor('');
+      setShowCustomCat(false);
+      setCustomCatInput('');
+      setCategory('utilities');
       onChanged?.();
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to add recurring bill');
@@ -127,6 +141,44 @@ const RecurringBillsSection = ({
                 </select>
               </div>
               <Input label="Next due date" type="date" value={nextDueDate} onChange={(e) => setNextDueDate(e.target.value)} required />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label htmlFor="bill-cat" className="text-xs font-semibold text-[var(--text-muted)] font-inter">Category</label>
+              <select
+                id="bill-cat"
+                value={showCustomCat ? '__new__' : category}
+                onChange={(e) => {
+                  if (e.target.value === '__new__') {
+                    setShowCustomCat(true);
+                    setCustomCatInput('');
+                  } else {
+                    setShowCustomCat(false);
+                    setCategory(e.target.value);
+                  }
+                }}
+                className="min-h-[44px] rounded-[8px] border border-[var(--border)] px-3 py-2 text-sm font-inter bg-[var(--surface)] text-[var(--text)] capitalize"
+              >
+                {dedupedCats.map((cat) => (
+                  <option key={cat} value={cat}>{cat === 'other' ? 'Other' : cat}</option>
+                ))}
+                <option value="__new__" className="font-semibold text-[var(--accent)]">+ New category</option>
+              </select>
+              {showCustomCat && (
+                <input
+                  type="text"
+                  autoFocus
+                  placeholder="New category name"
+                  value={customCatInput}
+                  onChange={(e) => setCustomCatInput(e.target.value)}
+                  onBlur={() => {
+                    if (!customCatInput.trim()) {
+                      setShowCustomCat(false);
+                      setCategory('utilities');
+                    }
+                  }}
+                  className="mt-1 rounded-[8px] border border-[var(--accent)] px-3 py-2 text-sm font-inter bg-[var(--surface)] text-[var(--text)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+                />
+              )}
             </div>
             <label className="flex items-center gap-2 text-sm font-inter text-[var(--text)] cursor-pointer">
               <input

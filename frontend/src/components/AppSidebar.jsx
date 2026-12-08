@@ -1,6 +1,6 @@
 import React, { useContext, useEffect, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { Eye, IndianRupee, CheckSquare, Home, Globe, ShoppingBasket, Sun, Moon } from 'lucide-react';
+import { Eye, IndianRupee, CheckSquare, Home, Globe, Sun, Moon, LogOut, User as UserIcon } from 'lucide-react';
 import { AuthContext } from '../context/AuthContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { Avatar, IconButton } from './ui/index.js';
@@ -19,7 +19,7 @@ const NAV_ITEMS = [
  * AppSidebar — slim left rail, visible on md+ screens.
  */
 const AppSidebar = () => {
-  const { user } = useContext(AuthContext);
+  const { user, logout } = useContext(AuthContext);
   const { currency, changeCurrency } = useCurrency();
   const navigate = useNavigate();
   const [dark, setDark] = useState(() => {
@@ -72,32 +72,46 @@ const AppSidebar = () => {
         ))}
       </nav>
 
-      {/* User chip + notifications + currency + theme toggle */}
-      {user && (
-        <div className="mt-4 flex flex-col gap-2">
-          <div className="px-2">
-            <CurrencySelector value={currency} onChange={changeCurrency} compact id="sidebar-currency" />
-          </div>
-          <div className="flex items-center gap-1 px-2">
-            <NotificationBell placement="sidebar" />
-            <IconButton
-              label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
-              onClick={() => setDark((d) => !d)}
-              size="sm"
-            >
-              {dark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-            </IconButton>
-          </div>
-          <button
-            onClick={() => navigate('/profile')}
-            className="flex items-center gap-2 px-3 py-2 rounded-[8px] hover:bg-[var(--surface-subtle)] transition-base w-full text-left"
-            aria-label="Go to profile"
-          >
-            <Avatar name={user.name} size="sm" />
-            <span className="text-xs font-medium text-[var(--text)] font-inter truncate">{user.name}</span>
-          </button>
+      {/* User chip + notifications + currency + theme toggle + logout */}
+      <div className="mt-4 flex flex-col gap-2">
+        <div className="px-2">
+          <CurrencySelector value={currency} onChange={changeCurrency} compact id="sidebar-currency" />
         </div>
-      )}
+        <div className="flex items-center gap-1 px-2">
+          {user && <NotificationBell placement="sidebar" />}
+          <IconButton
+            label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+            onClick={() => setDark((d) => !d)}
+            size="sm"
+          >
+            {dark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          </IconButton>
+        </div>
+        <button
+          type="button"
+          onClick={() => navigate('/profile')}
+          className="flex items-center gap-2 px-3 py-2 rounded-[8px] hover:bg-[var(--surface-subtle)] transition-base w-full text-left"
+          aria-label="Go to profile"
+        >
+          {user?.name ? (
+            <Avatar name={user.name} size="sm" />
+          ) : (
+            <UserIcon className="w-4 h-4 text-[var(--text-muted)] shrink-0" aria-hidden="true" />
+          )}
+          <span className="text-xs font-medium text-[var(--text)] font-inter truncate">
+            {user?.name || 'Profile'}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={logout}
+          className="flex items-center gap-2 px-3 py-2 rounded-[8px] text-xs font-medium font-inter text-[var(--danger)] hover:bg-[color-mix(in_srgb,var(--danger)_10%,transparent)] transition-base w-full text-left"
+          aria-label="Log out"
+        >
+          <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>Log out</span>
+        </button>
+      </div>
     </aside>
   );
 };

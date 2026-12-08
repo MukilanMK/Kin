@@ -26,7 +26,6 @@ const TYPE_ICONS = {
   event_soon: Calendar,
   chat_mention: MessageSquare,
   comment_mention: MessageSquare,
-  warranty_expiring: ShieldAlert,
   service_due: Wrench,
   colony_announcement: Megaphone,
   colony_poll: Megaphone,

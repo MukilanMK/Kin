@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useContext, useCallback } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { Users, CheckCircle2 } from 'lucide-react';
+import { Users, CheckCircle2, Home, ShieldAlert } from 'lucide-react';
 import api from '../api';
 import { AuthContext } from '../context/AuthContext';
 import {
@@ -8,6 +8,25 @@ import {
 } from '../components/ui/index.js';
 
 const PENDING_INVITE_KEY = 'kin_pending_invite_token';
+
+function getInviteErrorMessage(err) {
+  const statusCode = err.response?.status;
+  const inviteStatus = err.response?.data?.status;
+
+  if (inviteStatus === 'expired') {
+    return 'This invite link has expired. Ask a house admin to generate a new link.';
+  }
+  if (inviteStatus === 'revoked') {
+    return 'This invite link has been revoked by a house admin.';
+  }
+  if (inviteStatus === 'exhausted') {
+    return 'This invite link has reached its maximum number of uses.';
+  }
+  if (statusCode === 404) {
+    return 'This invite link is invalid or no longer exists.';
+  }
+  return err.response?.data?.message || 'This invite link is invalid or expired.';
+}
 
 const JoinInvite = () => {
   const { token } = useParams();
@@ -30,7 +49,7 @@ const JoinInvite = () => {
         if (active) setPreview(res.data);
       })
       .catch((err) => {
-        if (active) setError(err.response?.data?.message || 'This invite link is invalid or expired.');
+        if (active) setError(getInviteErrorMessage(err));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -38,7 +57,17 @@ const JoinInvite = () => {
     return () => { active = false; };
   }, [token]);
 
+  const alreadyInHouse = Boolean(user?.houseId);
+  const alreadyInThisHouse = alreadyInHouse && preview?.houseId && String(user.houseId) === String(preview.houseId);
+
+  useEffect(() => {
+    if (alreadyInHouse) {
+      localStorage.removeItem(PENDING_INVITE_KEY);
+    }
+  }, [alreadyInHouse]);
+
   const handleJoin = useCallback(async () => {
+    if (alreadyInHouse) return;
     setError('');
     setPendingMsg('');
     setJoining(true);
@@ -47,7 +76,7 @@ const JoinInvite = () => {
       localStorage.removeItem(PENDING_INVITE_KEY);
 
       if (res.data.status === 'pending') {
-        setPendingMsg(res.data.message || 'Join request sent to house admin.');
+        setPendingMsg(res.data.message || 'Join request sent to the house admin for approval.');
         toast.push('Join request sent for approval', 'info');
         return;
       }
@@ -56,22 +85,22 @@ const JoinInvite = () => {
       localStorage.setItem('user', JSON.stringify(updatedUser));
       setUser(updatedUser);
       toast.push(`Welcome to ${res.data.houseName}!`, 'success');
-      navigate('/');
+      navigate('/', { replace: true });
     } catch (err) {
       localStorage.removeItem(PENDING_INVITE_KEY);
-      setError(err.response?.data?.message || 'Could not accept this invite.');
+      setError(getInviteErrorMessage(err));
     } finally {
       setJoining(false);
     }
-  }, [token, user, setUser, navigate, toast]);
+  }, [token, user, alreadyInHouse, setUser, navigate, toast]);
 
   // Auto-join if returning right after login/register for this invite
   useEffect(() => {
     const saved = localStorage.getItem(PENDING_INVITE_KEY);
-    if (user && preview?.valid && saved === token && !joining && !pendingMsg && !error) {
+    if (user && !alreadyInHouse && preview?.valid && saved === token && !joining && !pendingMsg && !error) {
       handleJoin();
     }
-  }, [user, preview, token, joining, pendingMsg, error, handleJoin]);
+  }, [user, alreadyInHouse, preview, token, joining, pendingMsg, error, handleJoin]);
 
   const startAuthFlow = (path) => {
     localStorage.setItem(PENDING_INVITE_KEY, token);
@@ -96,8 +125,10 @@ const JoinInvite = () => {
           ) : error && !preview ? (
             <div className="flex flex-col gap-4">
               <FormMessage kind="error">{error}</FormMessage>
-              <Link to={user ? '/' : '/login'} className="text-sm text-center text-[var(--accent)] font-semibold">
-                {user ? 'Go to Home' : 'Go to Login'}
+              <Link to={user ? '/' : '/login'} className="w-full no-underline">
+                <Button variant="primary" size="md" className="w-full">
+                  {user ? 'Go to App' : 'Go to Log in'}
+                </Button>
               </Link>
             </div>
           ) : (
@@ -117,27 +148,55 @@ const JoinInvite = () => {
                 </p>
               </div>
 
-              {error && <FormMessage kind="error">{error}</FormMessage>}
-              {pendingMsg && (
-                <FormMessage kind="success">
-                  <span className="inline-flex items-center gap-1.5">
-                    <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
-                    {pendingMsg}
-                  </span>
+              {preview?.requireInviteApproval && !alreadyInHouse && !pendingMsg && (
+                <FormMessage kind="info">
+                  This house requires admin approval. Your request will be reviewed before you can enter.
                 </FormMessage>
               )}
 
-              {user ? (
-                !pendingMsg && (
-                  <Button
-                    variant="primary"
-                    size="md"
-                    loading={joining}
-                    onClick={handleJoin}
-                    className="w-full"
-                  >
-                    {preview?.requireInviteApproval ? 'Request to Join' : 'Join House'}
+              {error && <FormMessage kind="error">{error}</FormMessage>}
+              {pendingMsg && (
+                <div className="flex flex-col gap-3">
+                  <FormMessage kind="success">
+                    <span className="inline-flex items-center gap-1.5">
+                      <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      {pendingMsg}
+                    </span>
+                  </FormMessage>
+                  <Button variant="secondary" size="md" onClick={() => navigate('/onboarding')} className="w-full">
+                    Go to Onboarding
                   </Button>
+                </div>
+              )}
+
+              {user ? (
+                alreadyInHouse ? (
+                  <div className="flex flex-col gap-3">
+                    <FormMessage kind="info">
+                      <span className="inline-flex items-center gap-1.5">
+                        <ShieldAlert className="w-4 h-4 shrink-0" aria-hidden="true" />
+                        {alreadyInThisHouse
+                          ? `You are already a member of ${preview?.houseName}.`
+                          : 'You already belong to another house in Kin.'}
+                      </span>
+                    </FormMessage>
+                    <Button variant="primary" size="md" onClick={() => navigate('/')} className="w-full">
+                      <Home className="w-4 h-4" aria-hidden="true" />
+                      Go to App
+                    </Button>
+                  </div>
+                ) : (
+                  !pendingMsg && (
+                    <Button
+                      variant="primary"
+                      size="md"
+                      loading={joining}
+                      onClick={handleJoin}
+                      className="w-full"
+                    >
+                      {preview?.requireInviteApproval ? 'Request to Join' : 'Join House'}
+                    </Button>
+                  )
                 )
               ) : (
                 <div className="flex flex-col gap-2.5 pt-1">
@@ -145,10 +204,10 @@ const JoinInvite = () => {
                     Log in or create an account to join this home automatically.
                   </p>
                   <Button variant="primary" size="md" onClick={() => startAuthFlow('/login')} className="w-full">
-                    Log in & Join
+                    Log in &amp; Join
                   </Button>
                   <Button variant="secondary" size="md" onClick={() => startAuthFlow('/register')} className="w-full">
-                    Create Account & Join
+                    Create Account &amp; Join
                   </Button>
                 </div>
               )}

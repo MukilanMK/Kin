@@ -10,7 +10,6 @@ import Expense from '../models/Expense.js';
 import RecurringBill from '../models/RecurringBill.js';
 import Notice from '../models/Notice.js';
 import HouseEvent from '../models/HouseEvent.js';
-import HouseholdAsset from '../models/HouseholdAsset.js';
 import ServiceReminder from '../models/ServiceReminder.js';
 import Notification, { NOTIFICATION_TYPES } from '../models/Notification.js';
 import { notify } from '../services/notificationService.js';
@@ -136,13 +135,6 @@ describe('Phase 7 — Dashboard, Notification Matrix, Seed, & Hardening', () => 
       pinnedAt: now,
     });
 
-    await HouseholdAsset.create({
-      houseId: house._id,
-      name: 'Washing Machine',
-      warrantyExpiry: new Date(now.getTime() + 10 * 24 * 3600_000),
-      addedBy: admin.user._id,
-    });
-
     await ServiceReminder.create({
       houseId: house._id,
       title: 'RO Filter Check',
@@ -163,8 +155,8 @@ describe('Phase 7 — Dashboard, Notification Matrix, Seed, & Hardening', () => 
     expect(dashRes.body.needsMeToday.eventsToday.length).toBe(1);
     expect(dashRes.body.awayMembers.length).toBe(1);
     expect(dashRes.body.pinnedNotices.length).toBe(1);
-    expect(dashRes.body.alerts.expiringWarranties.length).toBe(1);
     expect(dashRes.body.alerts.dueServices.length).toBe(1);
+    expect(dashRes.body.alerts.expiringWarranties).toBeUndefined();
     expect(dashRes.body.pantry).toBeUndefined();
     expect(dashRes.body.groceryList).toBeUndefined();
 
@@ -174,7 +166,7 @@ describe('Phase 7 — Dashboard, Notification Matrix, Seed, & Hardening', () => 
     expect(outsiderRes.status).toBe(403);
   });
 
-  it('notification trigger matrix covers all 25 types, dedupe, actor exclusion, and away mode', async () => {
+  it('notification trigger matrix covers all 24 types, dedupe, actor exclusion, and away mode', async () => {
     const actor = await createUserAndLogin({ name: 'Actor', username: 'm_actor', email: 'm_actor@test.com' });
     const activeRecipient = await createUserAndLogin({ name: 'Active', username: 'm_active', email: 'm_active@test.com' });
     const now = new Date();
@@ -190,7 +182,7 @@ describe('Phase 7 — Dashboard, Notification Matrix, Seed, & Hardening', () => 
     });
     const house = await createHouseWithMembers(actor.user, [activeRecipient.user, awayRecipient.user]);
 
-    expect(NOTIFICATION_TYPES).toHaveLength(25);
+    expect(NOTIFICATION_TYPES).toHaveLength(24);
 
     const awaySkippedExpected = new Set(['task_assigned', 'task_due_soon', 'task_overdue', 'task_nudge']);
 
@@ -228,10 +220,10 @@ describe('Phase 7 — Dashboard, Notification Matrix, Seed, & Hardening', () => 
     expect(actorNotifs).toBe(0);
 
     const activeNotifs = await Notification.countDocuments({ userId: activeRecipient.user._id });
-    expect(activeNotifs).toBe(25);
+    expect(activeNotifs).toBe(24);
 
     const awayNotifs = await Notification.countDocuments({ userId: awayRecipient.user._id });
-    expect(awayNotifs).toBe(25 - 4);
+    expect(awayNotifs).toBe(24 - 4);
   });
 
   it('seedDemo runs idempotently across multiple invocations', async () => {

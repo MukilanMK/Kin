@@ -356,6 +356,7 @@ const Ledger = () => {
             houseId={houseId}
             baseCurrency={baseCurrency}
             bills={bills}
+            categories={categories}
             canManage={canWrite}
             onChanged={loadAll}
           />

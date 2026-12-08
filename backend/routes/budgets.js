@@ -6,6 +6,7 @@ import { validate, objectIdSchema } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { getMonthWindow } from '../services/budgetService.js';
 import { toMinor } from '../utils/money.js';
+import { dedupeCategories } from './categories.js';
 import Budget from '../models/Budget.js';
 import Expense from '../models/Expense.js';
 import House from '../models/House.js';
@@ -71,7 +72,7 @@ router.get(
     res.json({
       month: monthKey,
       baseCurrency,
-      expenseCategories: house.expenseCategories || ['rent', 'groceries', 'utilities', 'maintenance', 'internet', 'other'],
+      expenseCategories: dedupeCategories(house.expenseCategories || ['rent', 'groceries', 'utilities', 'maintenance', 'internet', 'other']),
       budgets: enriched,
     });
   })
@@ -120,7 +121,7 @@ router.patch(
   requirePermission('budget:manage'),
   validate({ body: categoriesSchema }),
   asyncHandler(async (req, res) => {
-    const normalized = [...new Set(req.validatedBody.categories.map((c) => c.toLowerCase()))];
+    const normalized = dedupeCategories(req.validatedBody.categories);
     const updated = await House.findByIdAndUpdate(
       req.house._id,
       { $set: { expenseCategories: normalized } },

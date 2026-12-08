@@ -25,7 +25,7 @@ export async function setupTestDb() {
   process.env.NODE_ENV = 'test';
   process.env.CRON_ENABLED = 'false';
   process.env.FX_FALLBACK_ENABLED = 'true';
-  process.env.JWT_SECRET = process.env.JWT_SECRET || 'fallback_secret';
+  process.env.JWT_SECRET = process.env.JWT_SECRET || 'kin-test-jwt-secret-key';
 
   tempUploadDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kin-uploads-'));
   process.env.LOCAL_UPLOAD_DIR = tempUploadDir;

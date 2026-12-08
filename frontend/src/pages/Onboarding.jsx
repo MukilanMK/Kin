@@ -1,9 +1,11 @@
 import React, { useState, useContext } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { QrCode } from 'lucide-react';
 import api from '../api';
 import { AuthContext } from '../context/AuthContext';
 import { useCurrency } from '../context/CurrencyContext';
 import CurrencySelector from '../components/CurrencySelector';
+import QrScannerModal from '../components/QrScannerModal';
 import { Button, Input, Card, FormMessage } from '../components/ui/index.js';
 
 const Onboarding = () => {
@@ -16,6 +18,7 @@ const Onboarding = () => {
   const [error, setError]       = useState('');
   const [msg, setMsg]           = useState('');
   const [loading, setLoading]   = useState(false);
+  const [showScanner, setShowScanner] = useState(false);
   const { user, setUser, logout } = useContext(AuthContext);
   const navigate = useNavigate();
 
@@ -91,15 +94,30 @@ const Onboarding = () => {
             </Button>
           </form>
         ) : (
-          <form onSubmit={handleJoin} className="flex flex-col gap-4" noValidate>
-            <Input label="Home Name"       type="text" placeholder="e.g. The Hive"      value={houseName}  onChange={(e) => setHouseName(e.target.value)}  required />
-            <Input label="Unique Join Code" type="text" placeholder="6-digit code"      value={houseCode}  onChange={(e) => setHouseCode(e.target.value)}  required />
-            <Button type="submit" variant="secondary" loading={loading} className="w-full mt-2">
-              Request to Join
-            </Button>
-          </form>
+          <div className="flex flex-col gap-4">
+            <form onSubmit={handleJoin} className="flex flex-col gap-4" noValidate>
+              <Input label="Home Name"       type="text" placeholder="e.g. The Hive"      value={houseName}  onChange={(e) => setHouseName(e.target.value)}  required />
+              <Input label="Unique Join Code" type="text" placeholder="6-digit code"      value={houseCode}  onChange={(e) => setHouseCode(e.target.value)}  required />
+              <Button type="submit" variant="secondary" loading={loading} className="w-full mt-2">
+                Request to Join
+              </Button>
+            </form>
+            <div className="pt-3 border-t border-[var(--border)]">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setShowScanner(true)}
+                className="w-full"
+              >
+                <QrCode className="w-4 h-4" aria-hidden="true" />
+                Scan QR
+              </Button>
+            </div>
+          </div>
         )}
       </Card>
+      {showScanner && <QrScannerModal onClose={() => setShowScanner(false)} />}
 
       <button
         onClick={() => { logout(); navigate('/login'); }}

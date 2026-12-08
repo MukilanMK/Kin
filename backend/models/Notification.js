@@ -19,7 +19,6 @@ export const NOTIFICATION_TYPES = [
   'event_soon',
   'chat_mention',
   'comment_mention',
-  'warranty_expiring',
   'service_due',
   'colony_announcement',
   'colony_poll',

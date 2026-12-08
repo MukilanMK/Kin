@@ -1,6 +1,7 @@
-import React, { useState, useContext } from 'react';
+import React, { useState, useContext, useEffect } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
+import { clearSessionStorage } from '../api';
 import { Button, Input, Card, FormMessage } from '../components/ui/index.js';
 import CurrencySelector from '../components/CurrencySelector';
 
@@ -15,11 +16,17 @@ const Register = () => {
   );
   const [error, setError]     = useState('');
   const [loading, setLoading] = useState(false);
-  const { register } = useContext(AuthContext);
+  const { register, setUser } = useContext(AuthContext);
   const navigate     = useNavigate();
   const [searchParams] = useSearchParams();
   const rawRedirect = searchParams.get('redirect') || '';
   const safeRedirect = rawRedirect.startsWith('/join/') ? rawRedirect : '/onboarding';
+  const expired = searchParams.get('expired') === '1';
+
+  useEffect(() => {
+    clearSessionStorage();
+    setUser(null);
+  }, [setUser]);
 
   const set = (key) => (e) => setFormData((f) => ({ ...f, [key]: e.target.value }));
 
@@ -65,6 +72,11 @@ const Register = () => {
             Join Kin
           </h1>
 
+          {expired && !error && (
+            <FormMessage kind="warning" className="mb-4">
+              Your session expired. Please log in or create an account.
+            </FormMessage>
+          )}
           {error && <FormMessage kind="error" className="mb-4">{error}</FormMessage>}
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>

@@ -14,7 +14,6 @@ import RecurringBill from '../models/RecurringBill.js';
 import HouseEvent from '../models/HouseEvent.js';
 import Notice from '../models/Notice.js';
 import Activity from '../models/Activity.js';
-import HouseholdAsset from '../models/HouseholdAsset.js';
 import ServiceReminder from '../models/ServiceReminder.js';
 
 const router = express.Router({ mergeParams: true });
@@ -31,7 +30,6 @@ router.get(
     const startOfToday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0));
     const endOfToday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 23, 59, 59, 999));
     const in7Days = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
-    const in30Days = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
 
     const [
       house,
@@ -42,7 +40,6 @@ router.get(
       rawEvents,
       pinnedNotices,
       recentActivity,
-      expiringAssets,
       dueServices,
     ] = await Promise.all([
       House.findById(houseId)
@@ -86,14 +83,6 @@ router.get(
         .sort({ createdAt: -1, _id: -1 })
         .limit(8)
         .populate('actorId', 'name username')
-        .lean(),
-      HouseholdAsset.find({
-        houseId,
-        warrantyExpiry: { $gte: now, $lte: in30Days },
-      })
-        .sort({ warrantyExpiry: 1 })
-        .limit(6)
-        .select('name room warrantyExpiry')
         .lean(),
       ServiceReminder.find({
         houseId,
@@ -189,7 +178,6 @@ router.get(
       pinnedNotices,
       recentActivity,
       alerts: {
-        expiringWarranties: expiringAssets,
         dueServices,
       },
     });

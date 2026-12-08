@@ -6,6 +6,7 @@ import { Download, Trash2, Plus } from 'lucide-react';
 import api from '../../api';
 import { useCurrency } from '../../context/CurrencyContext';
 import { toMinor, fromMinor } from '../../utils/money';
+import { dedupeCategories, DEFAULT_CATEGORIES } from '../../utils/categories';
 import {
   Card, SectionLabel, Button, Input, Badge, IconButton, EmptyState, useToast,
 } from '../ui/index.js';
@@ -28,7 +29,7 @@ const BudgetsAndReportsSection = ({
   const [saving, setSaving] = useState(false);
 
   const baseCurrency = budgetsData?.baseCurrency || summaryData?.baseCurrency || 'INR';
-  const categories = budgetsData?.expenseCategories || ['rent', 'groceries', 'utilities', 'maintenance', 'internet', 'other'];
+  const categories = dedupeCategories(budgetsData?.expenseCategories || DEFAULT_CATEGORIES);
   const budgets = budgetsData?.budgets || [];
 
   const handleSaveBudget = async (e) => {
@@ -245,11 +246,18 @@ const BudgetsAndReportsSection = ({
                 <select
                   id="budget-cat"
                   value={category}
-                  onChange={(e) => setCategory(e.target.value)}
+                  onChange={(e) => {
+                    if (e.target.value === '__new__') {
+                      document.getElementById('budget-new-cat-input')?.focus();
+                    } else {
+                      setCategory(e.target.value);
+                    }
+                  }}
                   className="min-h-[44px] rounded-[8px] border border-[var(--border)] px-3 py-2 text-sm font-inter bg-[var(--surface)] text-[var(--text)] capitalize"
                 >
                   <option value="__overall__">Overall Monthly</option>
-                  {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+                  {categories.map((c) => <option key={c} value={c}>{c === 'other' ? 'Other' : c}</option>)}
+                  <option value="__new__" className="font-semibold text-[var(--accent)]">+ New category</option>
                 </select>
               </div>
               <div className="w-40">
@@ -269,6 +277,7 @@ const BudgetsAndReportsSection = ({
             <form onSubmit={handleAddCategory} className="flex flex-wrap items-end gap-2">
               <div className="w-48">
                 <Input
+                  id="budget-new-cat-input"
                   label="Add custom category"
                   placeholder="e.g. pets"
                   value={newCategory}

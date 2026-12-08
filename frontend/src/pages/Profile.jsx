@@ -1,6 +1,5 @@
-import React, { useState, useContext, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { LogOut } from 'lucide-react';
+import React, { useState, useContext, useEffect, useCallback } from 'react';
+import { LogOut, RefreshCw } from 'lucide-react';
 import api from '../api';
 import { AuthContext } from '../context/AuthContext';
 import { useCurrency } from '../context/CurrencyContext';
@@ -15,7 +14,6 @@ const Profile = () => {
   const { logout } = useContext(AuthContext);
   const { currency, changeCurrency } = useCurrency();
   const toast = useToast();
-  const navigate = useNavigate();
   const [profileData, setProfileData]       = useState(null);
   const [loading, setLoading]               = useState(true);
   const [showPasswordForm, setShowPasswordForm] = useState(false);
@@ -24,17 +22,21 @@ const Profile = () => {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
+  const fetchProfile = useCallback(() => {
+    setLoading(true);
     api.get('/auth/profile')
       .then((res) => setProfileData(res.data))
       .catch((err) => console.error('Failed to fetch profile', err))
       .finally(() => setLoading(false));
   }, []);
 
+  useEffect(() => {
+    fetchProfile();
+  }, [fetchProfile]);
+
   const handleLogout = (e) => {
     e.preventDefault();
     logout();
-    navigate('/login');
   };
 
   const handlePasswordSubmit = async (e) => {
@@ -77,7 +79,19 @@ const Profile = () => {
   if (!profileData) {
     return (
       <PageContainer>
-        <FormMessage kind="error">Failed to load profile. Please refresh.</FormMessage>
+        <Card className="flex flex-col gap-4 items-start">
+          <FormMessage kind="error" className="w-full">
+            Failed to load profile. Please check your connection and try again.
+          </FormMessage>
+          <div className="flex gap-2">
+            <Button variant="primary" size="sm" onClick={fetchProfile}>
+              <RefreshCw className="w-4 h-4" aria-hidden="true" /> Retry
+            </Button>
+            <Button variant="danger" size="sm" onClick={handleLogout}>
+              <LogOut className="w-4 h-4" aria-hidden="true" /> Log out
+            </Button>
+          </div>
+        </Card>
       </PageContainer>
     );
   }

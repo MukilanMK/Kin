@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import QRCode from 'qrcode';
-import { Copy, Share2, Trash2, Link2 } from 'lucide-react';
+import { Copy, Check, Share2, Trash2, Link2 } from 'lucide-react';
 import api from '../api';
 import {
   Modal, Button, Input, Badge, IconButton, FormMessage, useToast,
@@ -17,6 +17,7 @@ const InviteModal = ({ houseId, requireApproval, onSettingsChange, onClose }) =>
   const [latestJoinUrl, setLatestJoinUrl] = useState('');
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [approvalReq, setApprovalReq] = useState(Boolean(requireApproval));
+  const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
 
   const loadInvites = useCallback(async () => {
@@ -56,7 +57,8 @@ const InviteModal = ({ houseId, requireApproval, onSettingsChange, onClose }) =>
         maxUses: maxUses.trim() ? Number(maxUses) : null,
       };
       const res = await api.post(`/houses/${houseId}/invites`, payload);
-      const joinUrl = `${window.location.origin}${res.data.joinPath}`;
+      const origin = (import.meta.env.VITE_PUBLIC_URL || window.location.origin).replace(/\/+$/, '');
+      const joinUrl = `${origin}${res.data.joinPath}`;
       setLatestJoinUrl(joinUrl);
       setLabel('');
       setMaxUses('');
@@ -97,7 +99,9 @@ const InviteModal = ({ houseId, requireApproval, onSettingsChange, onClose }) =>
   const handleCopy = async () => {
     if (!latestJoinUrl) return;
     await navigator.clipboard.writeText(latestJoinUrl);
+    setCopied(true);
     toast.push('Invite link copied!', 'success');
+    setTimeout(() => setCopied(false), 2000);
   };
 
   const handleShare = async () => {
@@ -182,7 +186,8 @@ const InviteModal = ({ houseId, requireApproval, onSettingsChange, onClose }) =>
             </code>
             <div className="flex gap-2 w-full">
               <Button variant="secondary" size="sm" onClick={handleCopy} className="flex-1">
-                <Copy className="w-4 h-4" aria-hidden="true" /> Copy link
+                {copied ? <Check className="w-4 h-4 text-[var(--success)]" aria-hidden="true" /> : <Copy className="w-4 h-4" aria-hidden="true" />}
+                {copied ? 'Copied!' : 'Copy link'}
               </Button>
               <Button variant="primary" size="sm" onClick={handleShare} className="flex-1">
                 <Share2 className="w-4 h-4" aria-hidden="true" /> Share

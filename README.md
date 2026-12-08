@@ -4,14 +4,14 @@ Shared household & residential colony manager built with React 19, Vite, Tailwin
 
 ## Key Features
 
-- **Home ("Needs Me Today")**: Aggregated daily cockpit showing assigned tasks, personal net balance & settle-up transfers, upcoming bills (7 days), today's calendar events, active away members, pinned notices, expiring asset warranties, service reminders, and recent activity.
+- **Home ("Needs Me Today")**: Aggregated daily cockpit showing assigned tasks, personal net balance & settle-up transfers, upcoming bills (7 days), today's calendar events, active away members, pinned notices, service reminders, and recent activity.
 - **Access, Roles & Presence**: Invite links with hashed tokens, expiry, usage limits, QR code sharing, and optional approval gate; `admin`, `member`, and `guest` roles; ownership transfer & last-admin protection; Away periods that pause task/chore nudges and auto-skip rotating chores.
 - **Money & Ledger**: Integer minor-unit accounting (`INR`, `USD`, `EUR`, `GBP`, `AED`, `SGD`, `CAD`, `AUD`, `JPY`, `CHF`), FX rate snapshotting with fallback cache, equal/percentage/shares/custom splits, greedy debt simplification, optional settlement confirmation, recurring bills with payer rotation, monthly category budgets (80% & 100% alerts), and CSV/PDF exports.
 - **Tasks & Chores**: Multi-assignee tasks with labels, priorities, subtasks, optional photo proof, nudges (24h rate limit), fair assignment suggestions, rotating chores with away-skipping, monthly leaderboard & streaks, and overdue/due-soon reminders.
 - **House Hub**: Notice board (pinning & attachments), polls (single/multi, anonymous, deadlines), shared calendar (daily/weekly/monthly recurrences + RSVP + colony overlays), threaded house chat with `@mentions` and cursor pagination, and activity feed.
-- **House Management**: Private/members-only Document Vault with short-lived HMAC-signed download URLs, Maintenance logs & vendor directory + recurring service reminders, Household Assets & warranty alerts (30d/7d), and Utility Meter trackers with MoM deltas.
+- **House Management**: Maintenance logs & vendor directory + recurring service reminders.
 - **Colony & Community**: House reps & colony admins, shared colony expenses & settlements across member houses, colony board & one-vote-per-house polls, neighbor marketplace (lend/borrow/sell/free), colony events (RSVP + volunteer roster), and maintenance complaints tracker.
-- **In-App Notifications**: 25 typed event triggers with deduplication, actor exclusion, and automatic away-mode filtering.
+- **In-App Notifications**: 24 typed event triggers with deduplication, actor exclusion, and automatic away-mode filtering.
 
 ## Project Structure
 

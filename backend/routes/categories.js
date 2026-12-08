@@ -27,7 +27,19 @@ const addCategorySchema = z.object({
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function normalise(name) {
-  return String(name).trim().toLowerCase();
+  return String(name || '').trim().toLowerCase();
+}
+
+export function dedupeCategories(list = []) {
+  const seen = new Set();
+  const out = [];
+  for (const item of list) {
+    const norm = normalise(item);
+    if (!norm || seen.has(norm)) continue;
+    seen.add(norm);
+    out.push(norm);
+  }
+  return out;
 }
 
 /**
@@ -36,22 +48,23 @@ function normalise(name) {
  */
 export async function ensureCategoryExists(house, name) {
   const norm = normalise(name);
-  if (!norm) return { added: false, categories: house.expenseCategories };
+  const current = dedupeCategories(house.expenseCategories || []);
+  if (!norm) return { added: false, categories: current };
 
-  const existing = (house.expenseCategories || []).map(normalise);
-  if (existing.includes(norm)) {
-    return { added: false, categories: house.expenseCategories };
+  if (current.includes(norm)) {
+    return { added: false, categories: current };
   }
 
-  if (house.expenseCategories.length >= MAX_CUSTOM_CATEGORIES) {
+  if (current.length >= MAX_CUSTOM_CATEGORIES) {
     throw Object.assign(
       new Error(`Category limit reached (${MAX_CUSTOM_CATEGORIES})`),
       { status: 400 }
     );
   }
 
-  await House.findByIdAndUpdate(house._id, { $addToSet: { expenseCategories: norm } });
-  return { added: true, categories: [...house.expenseCategories, norm] };
+  const next = [...current, norm];
+  await House.findByIdAndUpdate(house._id, { $set: { expenseCategories: next } });
+  return { added: true, categories: next };
 }
 
 // ── Routes ────────────────────────────────────────────────────────────────────
@@ -63,10 +76,10 @@ router.get(
   requireHouseMember('houseId'),
   asyncHandler(async (req, res) => {
     const house = await House.findById(req.house._id).select('expenseCategories').lean();
-    const cats = house.expenseCategories?.length
+    const raw = house.expenseCategories?.length
       ? house.expenseCategories
       : DEFAULT_CATEGORIES;
-    res.json({ categories: cats });
+    res.json({ categories: dedupeCategories(raw) });
   })
 );
 
@@ -81,23 +94,23 @@ router.post(
     const house = await House.findById(req.house._id).select('expenseCategories').lean();
     const norm = normalise(req.validatedBody.name);
 
-    const existing = (house.expenseCategories || []).map(normalise);
+    const existing = dedupeCategories(house.expenseCategories || []);
     if (existing.includes(norm)) {
-      // Case-insensitive duplicate — return existing list, no error
-      return res.json({ categories: house.expenseCategories, added: false, name: norm });
+      // Case-insensitive duplicate — return deduplicated list, no error
+      return res.json({ categories: existing, added: false, name: norm });
     }
 
-    if (house.expenseCategories.length >= MAX_CUSTOM_CATEGORIES) {
+    if (existing.length >= MAX_CUSTOM_CATEGORIES) {
       return res.status(400).json({ message: `Category limit reached (${MAX_CUSTOM_CATEGORIES})` });
     }
 
     const updated = await House.findByIdAndUpdate(
       req.house._id,
-      { $addToSet: { expenseCategories: norm } },
+      { $set: { expenseCategories: [...existing, norm] } },
       { new: true }
     ).select('expenseCategories').lean();
 
-    return res.status(201).json({ categories: updated.expenseCategories, added: true, name: norm });
+    return res.status(201).json({ categories: dedupeCategories(updated.expenseCategories), added: true, name: norm });
   })
 );
 
