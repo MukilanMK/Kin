@@ -222,7 +222,7 @@ const NotificationBell = ({ placement = 'header' }) => {
             aria-hidden="true"
           />
 
-          {/* Panel: bottom sheet on mobile, dropdown on desktop */}
+          {/* Panel: top-anchored from the bell icon on mobile/header, side-anchored on desktop sidebar */}
           <div
             ref={panelRef}
             role="dialog"
@@ -230,13 +230,13 @@ const NotificationBell = ({ placement = 'header' }) => {
             aria-label="Notifications"
             tabIndex={-1}
             className={[
-              'fixed inset-x-0 bottom-0 z-50 max-h-[80dvh] rounded-t-[16px]',
-              'md:absolute md:inset-x-auto md:bottom-auto md:w-96 md:max-h-[480px] md:rounded-[12px]',
+              'fixed inset-x-3 top-16 z-50 max-h-[calc(100dvh-6.5rem)] rounded-[12px]',
+              'md:absolute md:inset-x-auto md:w-96 md:max-h-[480px]',
               placement === 'sidebar'
-                ? 'md:left-full md:bottom-0 md:ml-2'
+                ? 'md:top-auto md:left-full md:bottom-0 md:ml-2'
                 : 'md:right-0 md:top-full md:mt-2',
               'bg-[var(--surface)] border border-[var(--border)] shadow-[var(--shadow-lg)]',
-              'flex flex-col outline-none',
+              'flex flex-col outline-none overflow-hidden',
             ].join(' ')}
           >
             {/* Header */}
@@ -288,7 +288,7 @@ const NotificationBell = ({ placement = 'header' }) => {
             </div>
 
             {/* Body */}
-            <div className="overflow-y-auto flex-1 divide-y divide-[var(--border)]">
+            <div className="overflow-y-auto flex-1 min-h-0 divide-y divide-[var(--border)]">
               {loading ? (
                 <div className="p-4 flex flex-col gap-3">
                   <Skeleton className="h-12 w-full" />
